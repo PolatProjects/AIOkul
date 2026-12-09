@@ -8,6 +8,7 @@ create function auth.uid() returns uuid language sql stable as
 create role authenticated;
 \i supabase/migrations/0001_cok_kiracili_sema.sql
 \i supabase/migrations/0002_dersler.sql
+\i supabase/migrations/0003_ogrenci_ayarlari.sql
 grant usage on schema public, auth to authenticated;
 grant all on all tables in schema public to authenticated;
 grant execute on all functions in schema public, auth to authenticated;
@@ -86,6 +87,24 @@ do $$ begin
     insert into r values ('ogretmen ogrenci adina deneme yazamaz', false);
   exception when insufficient_privilege then
     insert into r values ('ogretmen ogrenci adina deneme yazamaz', true);
+  end;
+end $$;
+
+-- Öğrenci ayarları
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+insert into public.student_settings (student_id, track, target) values ('00000000-0000-0000-0000-00000000000a', 'SAY', 'Tıp');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+insert into r select 'veli ogrenci ayarlarini gorur', count(*) = 1 from public.student_settings;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+insert into r select 'ogretmen plan izni yokken ayarlari goremez', count(*) = 0 from public.student_settings;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000f');
+insert into r select 'baska ogrenci ayarlari goremez', count(*) = 0 from public.student_settings;
+do $$ begin
+  begin
+    insert into public.student_settings (student_id) values ('00000000-0000-0000-0000-00000000000a');
+    insert into r values ('baska ogrenci ayar yazamaz', false);
+  exception when insufficient_privilege then
+    insert into r values ('baska ogrenci ayar yazamaz', true);
   end;
 end $$;
 

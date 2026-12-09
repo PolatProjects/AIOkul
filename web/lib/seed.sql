@@ -88,3 +88,8 @@ insert into public.error_events (student_id, error_type, subject_id, topic) valu
  ('00000000-0000-0000-0000-000000000001', 'islem', 'tyt-tm', 'Rasyonel Sayılar'),
  ('00000000-0000-0000-0000-000000000001', 'islem', 'tyt-tm', 'Denklem Çözme'),
  ('00000000-0000-0000-0000-000000000001', 'okuma', 'tyt-tr', 'Paragraf');
+
+insert into public.student_settings (student_id, track, target, hours_weekday, hours_weekend) values
+ ('00000000-0000-0000-0000-000000000001', 'SAY', 'Bilgisayar Mühendisliği, ilk 30 bin', 3, 6),
+ ('00000000-0000-0000-0000-000000000005', 'EA', 'Hukuk, ilk 10 bin', 4, 6),
+ ('00000000-0000-0000-0000-000000000008', 'SAY', '', 2, 4);

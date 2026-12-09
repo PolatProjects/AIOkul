@@ -1,0 +1,64 @@
+import { redirect } from "next/navigation";
+import { Header } from "@/components/Header";
+import { asUser } from "@/lib/db";
+import { headerInfo } from "@/lib/context";
+import { requireUser } from "@/lib/session";
+import { loadSettings, loadStatus } from "@/lib/student";
+import { subjectsFor, TRACKS } from "@/lib/curriculum";
+import { TopicSelect } from "./client";
+
+export const dynamic = "force-dynamic";
+
+export default async function Konular() {
+  const uid = await requireUser();
+  const { head, settings, status } = await asUser(uid, async (tx) => ({
+    head: await headerInfo(tx, uid),
+    settings: await loadSettings(tx, uid),
+    status: await loadStatus(tx, uid),
+  }));
+  if (!head.student) redirect("/panel");
+  const subjects = subjectsFor(settings.track);
+  const st = (s: string, t: string) => status.get(`${s}|${t}`) ?? "yok";
+  const pct = (id: string, topics: string[]) =>
+    Math.round((topics.filter((t) => ["bitti", "tekrar"].includes(st(id, t))).length / topics.length) * 100);
+  const total = subjects.reduce((a, s) => a + s.topics.length, 0);
+  const done = subjects.reduce((a, s) => a + s.topics.filter((t) => ["bitti", "tekrar"].includes(st(s.id, t))).length, 0);
+
+  const group = (exam: "TYT" | "AYT") =>
+    subjects
+      .filter((s) => s.exam === exam)
+      .map((s) => (
+        <details key={s.id} className="subj">
+          <summary>
+            <b>{s.name}</b>
+            <div className="prog"><i style={{ width: `${pct(s.id, s.topics)}%` }} /></div>
+            <span className="muted" style={{ textAlign: "right" }}>%{pct(s.id, s.topics)}</span>
+          </summary>
+          {s.topics.map((t) => (
+            <div key={t} className="topic">
+              <span className={`st-${st(s.id, t)}`}>{t}</span>
+              <TopicSelect subject={s.id} topic={t} value={st(s.id, t)} />
+            </div>
+          ))}
+        </details>
+      ));
+
+  return (
+    <>
+      <Header title={head.name} sub={head.sub} active="/konular" student />
+      <main>
+        <div className="wrap">
+          <div className="row between" style={{ marginBottom: 12 }}>
+            <h2 style={{ margin: 0 }}>Konular</h2>
+            <span className="muted">{done} / {total} konu bitti · {TRACKS[settings.track]} alanı</span>
+          </div>
+          <div className="grid">
+            <section className="card"><h3>TYT</h3>{group("TYT")}</section>
+            <section className="card"><h3>AYT</h3>{group("AYT")}</section>
+          </div>
+          <p className="muted">Konu listesi ÖSYM müfredatına göre hazırlanmış bir özettir. Alanı Ayarlar sayfasından değiştirebilirsiniz.</p>
+        </div>
+      </main>
+    </>
+  );
+}

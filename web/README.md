@@ -23,4 +23,8 @@ Giriş ekranında örnek kişilerden birini seçin:
 | Burak Arslan | Diğer Lise öğrencisi | Pilot Lise'den kimse onu göremez |
 | Platform Yöneticisi | Süper admin | Okullar ve üye sayıları; öğrenme verisi yok |
 
+Sayfalar: **Panel** (denemeler, okul izinleri, hata profili), **Haftalık plan** (eksik konular ve son denemede zayıf çıkan derslerden otomatik), **Konular** (TYT/AYT konu takibi), **Ayarlar** (alan, hedef, günlük saat, sınav tarihi). Plan, konular ve ayarlar yalnızca öğrencilere görünür.
+
+Yeni bir migration eklendiğinde mevcut geçici veritabanı silinmeden güncellenir; uygulanan dosyalar `_migrations` tablosunda tutulur.
+
 Her sayfa isteği, seçilen kişi olarak ve satır güvenliği (RLS) açıkken çalışır. Yani "kim neyi görür" kararını uygulama kodu değil veritabanı verir.

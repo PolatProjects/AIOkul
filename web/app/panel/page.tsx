@@ -1,6 +1,7 @@
 import { asUser } from "@/lib/db";
 import { requireUser } from "@/lib/session";
-import { logout, setConsent } from "../actions";
+import { setConsent } from "../actions";
+import { Header } from "@/components/Header";
 import { ExamForm, JoinForm } from "./forms";
 
 export const dynamic = "force-dynamic";
@@ -122,18 +123,12 @@ export default async function Panel() {
 
   return (
     <>
-      <header className="top">
-        <div className="wrap row between">
-          <div>
-            <h1>{data.me?.full_name ?? "AIOkul"}</h1>
-            <p>
-              {data.admin ? "Süper admin" : data.roles.map((r) => `${ROLE[r.role] ?? r.role} · ${r.kind === "kisisel" ? "Kişisel alan" : r.tenant}`).join("  ·  ") ||
-                "Veli veya koç olarak bağlı"}
-            </p>
-          </div>
-          <form action={logout}><button>Kişi değiştir</button></form>
-        </div>
-      </header>
+      <Header
+        title={data.me?.full_name ?? "AIOkul"}
+        sub={data.admin ? "Süper admin" : data.roles.map((r) => `${ROLE[r.role] ?? r.role} · ${r.kind === "kisisel" ? "Kişisel alan" : r.tenant}`).join("  ·  ") || "Veli veya koç olarak bağlı"}
+        active="/panel"
+        student={isStudent}
+      />
       <main>
         <div className="wrap">
           <div className="grid">

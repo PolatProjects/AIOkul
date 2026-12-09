@@ -31,16 +31,29 @@ async function init(): Promise<PGlite> {
   mkdirSync(path.dirname(DATA_DIR), { recursive: true });
   const db = new PGlite(DATA_DIR);
   await db.waitReady;
-  const ready = await db.query<{ ok: boolean }>(
-    "select to_regclass('public.profiles') is not null as ok",
+  const fresh = !(
+    await db.query<{ ok: boolean }>("select to_regclass('public.profiles') is not null as ok")
+  ).rows[0].ok;
+  await db.exec(AUTH_STUB);
+  await db.exec("create table if not exists public._migrations (name text primary key)");
+  if (!fresh) {
+    // Bu takip tablosundan önce kurulmuş veritabanı: ilk iki dosya zaten uygulanmış.
+    await db.exec(
+      "insert into public._migrations values ('0001_cok_kiracili_sema.sql'), ('0002_dersler.sql') on conflict do nothing",
+    );
+  }
+  const done = new Set(
+    (await db.query<{ name: string }>("select name from public._migrations")).rows.map((r) => r.name),
   );
-  if (!ready.rows[0].ok) {
-    await db.exec(AUTH_STUB);
-    const dir = path.join(ROOT, "supabase", "migrations");
-    for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
-      await db.exec(readFileSync(path.join(dir, f), "utf8"));
-    }
-    await db.exec(GRANTS);
+  const dir = path.join(ROOT, "supabase", "migrations");
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
+    if (done.has(f)) continue;
+    await db.exec(readFileSync(path.join(dir, f), "utf8"));
+    await db.query("insert into public._migrations values ($1)", [f]);
+  }
+  await db.exec(GRANTS);
+  await db.exec("revoke all on public._migrations from authenticated");
+  if (fresh) {
     await db.exec(readFileSync(path.join(process.cwd(), "lib", "seed.sql"), "utf8"));
   }
   return db;
