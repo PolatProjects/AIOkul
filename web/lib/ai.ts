@@ -4,6 +4,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { Transaction } from "@electric-sql/pglite";
 import { SUBJECTS } from "./curriculum";
 import { loadSettings } from "./student";
+import { asUser } from "./db";
+import { decrypt } from "./secret";
 
 export const MODEL = "claude-opus-5-5";
 
@@ -14,12 +16,56 @@ export const FALLBACK: { betas: Anthropic.Beta.AnthropicBeta[]; fallbacks: "defa
   fallbacks: "default",
 };
 
-export const hasKey = () => Boolean(process.env.ANTHROPIC_API_KEY?.trim());
+export const hasPlatformKey = () => Boolean(process.env.ANTHROPIC_API_KEY?.trim());
 
-let client: Anthropic | undefined;
-export function ai() {
-  client ??= new Anthropic();
-  return client;
+const clients = new Map<string, Anthropic>();
+function clientFor(apiKey?: string) {
+  const k = apiKey ?? "__platform__";
+  let c = clients.get(k);
+  if (!c) {
+    c = apiKey ? new Anthropic({ apiKey }) : new Anthropic();
+    clients.set(k, c);
+  }
+  return c;
+}
+
+/** Bir AI isteği için kullanılacak istemci ve anahtarın kaynağı. */
+export type AiCtx = { client: Anthropic; keyId: string | null; source: "okul" | "kurum" | "veli" | "kendi" | "platform" };
+
+export const KEY_SOURCE_LABEL: Record<AiCtx["source"], string> = {
+  okul: "Okulunun anahtarı", kurum: "Kurumunun anahtarı", veli: "Velinin anahtarı",
+  kendi: "Kendi anahtarın", platform: "Platform anahtarı (geliştirme)",
+};
+
+/** Opus 5.5 liste fiyatı, dolar / milyon token. Yedek modele düşülürse yaklaşık kalır. */
+const PRICE = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 };
+
+export function costUsd(u: { input_tokens?: number | null; output_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }) {
+  return (
+    ((u.input_tokens ?? 0) * PRICE.input +
+      (u.output_tokens ?? 0) * PRICE.output +
+      (u.cache_read_input_tokens ?? 0) * PRICE.cacheRead +
+      (u.cache_creation_input_tokens ?? 0) * PRICE.cacheWrite) /
+    1e6
+  );
+}
+
+type Usage = Parameters<typeof costUsd>[0];
+
+/** Her AI çağrısından sonra harcamayı kaydeder (kişi ve anahtar bazında). */
+export async function recordUsage(uid: string, ctx: AiCtx, feature: "sohbet" | "foto" | "mini_test" | "soru_uret", model: string, u: Usage) {
+  try {
+    await asUser(uid, (tx) =>
+      tx.query(
+        `insert into public.ai_usage (user_id, key_id, key_source, feature, model, input_tokens, output_tokens, cache_read, cache_write, cost_usd)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [uid, ctx.keyId, ctx.source, feature, model, u.input_tokens ?? 0, u.output_tokens ?? 0,
+         u.cache_read_input_tokens ?? 0, u.cache_creation_input_tokens ?? 0, costUsd(u)],
+      ),
+    );
+  } catch (e) {
+    console.error("AI kullanımı kaydedilemedi", e);
+  }
 }
 
 export const ERROR_TYPES = ["okuma", "islem", "kavram", "strateji", "zaman", "kontrol"] as const;
@@ -30,7 +76,7 @@ export const ERROR_LABEL: Record<string, string> = {
 
 /** API hatalarını öğrenciye gösterilecek Türkçe bir cümleye çevirir. */
 export function friendlyError(e: unknown): string {
-  if (e instanceof Anthropic.AuthenticationError) return "API anahtarı geçersiz görünüyor. web/.env.local dosyasındaki anahtarı kontrol edin.";
+  if (e instanceof Anthropic.AuthenticationError) return "API anahtarı geçersiz görünüyor. Anahtarı kontrol edip yeniden girin.";
   if (e instanceof Anthropic.PermissionDeniedError) return "Bu API anahtarının bu modele erişimi yok.";
   if (e instanceof Anthropic.RateLimitError) return "Kısa sürede çok fazla istek gitti. Bir dakika sonra tekrar deneyin.";
   if (e instanceof Anthropic.BadRequestError) return "İstek kabul edilmedi (fotoğraf çok büyük veya bozuk olabilir).";
@@ -143,26 +189,49 @@ export type Analysis = {
   summary: string;
 };
 
-export type Gate = "ok" | "anahtar_yok" | "veli_izni" | "ogrenci_degil";
+export type Gate = "ok" | "anahtar_yok" | "veli_izni" | "ogrenci_degil" | "limit" | "anahtar_bozuk";
 
-/** Öğrenci bu AI özelliğini şu an kullanabilir mi? */
-export async function aiGate(tx: Transaction, uid: string, feature: "ai_ogretmen" | "kamera"): Promise<Gate> {
+/**
+ * AI kullanılabilir mi, hangi anahtarla? Öğrenci için 18 yaş altında veli izni gerekir.
+ * Anahtar önceliği veritabanındaki resolve_ai_key() fonksiyonunda; hiçbiri yoksa platform anahtarı (.env.local).
+ */
+export async function aiGate(
+  tx: Transaction,
+  uid: string,
+  opts: { studentOnly?: boolean } = { studentOnly: true },
+): Promise<{ gate: Gate; ctx?: AiCtx }> {
   const student = (
     await tx.query<{ s: boolean }>(
       "select exists (select 1 from public.memberships where user_id = $1 and role = 'ogrenci' and active) as s",
       [uid],
     )
   ).rows[0].s;
-  if (!student) return "ogrenci_degil";
-  const ok = (await tx.query<{ ok: boolean }>("select public.ai_allowed($1, $2) as ok", [uid, feature])).rows[0].ok;
-  if (!ok) return "veli_izni";
-  return hasKey() ? "ok" : "anahtar_yok";
+  if (opts.studentOnly && !student) return { gate: "ogrenci_degil" };
+  if (student) {
+    const ok = (await tx.query<{ ok: boolean }>("select public.ai_allowed($1, 'ai_ogretmen') as ok", [uid])).rows[0].ok;
+    if (!ok) return { gate: "veli_izni" };
+  }
+  const k = (
+    await tx.query<{ key_id: string; ciphertext: string; source: AiCtx["source"]; limit_usd: string | null; used_usd: string }>(
+      "select key_id, ciphertext, source, limit_usd::text, used_usd::text from public.resolve_ai_key()",
+    )
+  ).rows[0];
+  if (k) {
+    if (k.limit_usd !== null && Number(k.used_usd) >= Number(k.limit_usd)) return { gate: "limit" };
+    const apiKey = decrypt(k.ciphertext);
+    if (!apiKey) return { gate: "anahtar_bozuk" };
+    return { gate: "ok", ctx: { client: clientFor(apiKey), keyId: k.key_id, source: k.source } };
+  }
+  if (hasPlatformKey()) return { gate: "ok", ctx: { client: clientFor(), keyId: null, source: "platform" } };
+  return { gate: "anahtar_yok" };
 }
 
 export const GATE_TEXT: Record<Exclude<Gate, "ok">, string> = {
   anahtar_yok:
-    "AI öğretmen henüz bağlı değil. web/.env.local dosyasına ANTHROPIC_API_KEY=... satırını ekleyip uygulamayı yeniden başlatın.",
+    "AI için bir Claude API anahtarı tanımlı değil. Okulun, velin ya da sen (18 yaşından büyüksen) “AI anahtarı ve kullanım” sayfasından anahtar ekleyebilirsiniz.",
   veli_izni:
-    "18 yaşından küçük öğrenciler için AI öğretmeni velinin açması gerekiyor. Velin kendi hesabıyla girip Panel'deki “AI izinleri” bölümünden açabilir.",
+    "18 yaşından küçük öğrenciler için AI öğretmeni velinin açması gerekiyor. Velin kendi hesabıyla girip Panel'deki “AI izinleri” bölümünden açabilir. Bağlı velin yoksa Panel > Velim bölümünden davet kodu üret.",
   ogrenci_degil: "Bu sayfa öğrenciler içindir.",
+  limit: "Bu ayki AI harcama sınırına ulaştın. Sınırı anahtarın sahibi (okul veya velin) artırabilir.",
+  anahtar_bozuk: "Kayıtlı AI anahtarı çözülemedi. Anahtarın sahibi anahtarı yeniden girmeli.",
 };

@@ -9,8 +9,8 @@ export async function aiPage() {
   const uid = await requireUser();
   const { head, gate } = await asUser(uid, async (tx) => ({
     head: await headerInfo(tx, uid),
-    gate: await aiGate(tx, uid, "ai_ogretmen"),
+    gate: (await aiGate(tx, uid)).gate,
   }));
   if (!head.student) redirect("/panel");
-  return { head, blocked: gate === "ok" ? null : GATE_TEXT[gate] };
+  return { head, blocked: gate === "ok" ? null : GATE_TEXT[gate as Exclude<typeof gate, "ok">] };
 }

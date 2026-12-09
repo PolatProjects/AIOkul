@@ -10,7 +10,12 @@ export async function login(formData: FormData) {
   const id = String(formData.get("id") ?? "");
   if (!/^[0-9a-f-]{36}$/.test(id)) return;
   (await cookies()).set(COOKIE, id, { httpOnly: true, sameSite: "lax", path: "/" });
-  redirect("/panel");
+  const student = await asUser(id, async (tx) =>
+    (await tx.query<{ s: boolean }>(
+      "select exists (select 1 from public.memberships where user_id = $1 and role = 'ogrenci' and active) as s", [id],
+    )).rows[0].s,
+  );
+  redirect(student ? "/bugun" : "/panel");
 }
 
 export async function logout() {
@@ -106,4 +111,30 @@ export async function setAiConsent(formData: FormData) {
     ),
   );
   revalidatePath("/panel");
+}
+
+const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/** Öğrenci, velisinin hesabını bağlaması için 7 gün geçerli bir kod üretir. */
+export async function createGuardianInvite(_prev: FormState): Promise<FormState> {
+  const uid = await requireUser();
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  const code = Array.from(bytes, (b) => CODE_CHARS[b % CODE_CHARS.length]).join("");
+  await asUser(uid, (tx) => tx.query("insert into public.guardian_invites (code, student_id) values ($1, $2)", [code, uid]));
+  revalidatePath("/panel");
+  return { ok: "Kod üretildi." };
+}
+
+/** Veli, çocuğunun ürettiği kodla hesabını bağlar. */
+export async function acceptGuardianInvite(_prev: FormState, formData: FormData): Promise<FormState> {
+  const uid = await requireUser();
+  const code = String(formData.get("code") ?? "").trim().toUpperCase();
+  if (!code) return { error: "Kodu yazın." };
+  try {
+    await asUser(uid, (tx) => tx.query("select public.accept_guardian_invite($1)", [code]));
+  } catch {
+    return { error: "Kod geçersiz, kullanılmış veya süresi dolmuş." };
+  }
+  revalidatePath("/panel");
+  return { ok: "Bağlandı. Çocuğunuzun verileri aşağıda görünecek; AI iznini buradan açabilirsiniz." };
 }

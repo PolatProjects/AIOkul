@@ -25,7 +25,7 @@ export default async function Plan() {
   const doneCount = items.filter((i) => i.done).length;
   return (
     <>
-      <Header title={head.name} sub={head.sub} active="/plan" student />
+      <Header head={head} active="/plan" />
       <main>
         <div className="wrap">
           <div className="row between" style={{ marginBottom: 8 }}>

@@ -53,8 +53,19 @@ async function init(): Promise<PGlite> {
   }
   await db.exec(GRANTS);
   await db.exec("revoke all on public._migrations from authenticated");
-  if (fresh) {
-    await db.exec(readFileSync(path.join(process.cwd(), "lib", "seed.sql"), "utf8"));
+  // Örnek veriler (yalnızca geliştirme). Daha önce kurulmuş veritabanında ilk dosya zaten yüklü.
+  const seedDir = path.join(process.cwd(), "lib", "seeds");
+  const seedDone = new Set(
+    (await db.query<{ name: string }>("select name from public._migrations where name like 'seed/%'")).rows.map((r) => r.name),
+  );
+  if (!fresh && !seedDone.has("seed/0001_temel.sql")) {
+    await db.query("insert into public._migrations values ('seed/0001_temel.sql')");
+    seedDone.add("seed/0001_temel.sql");
+  }
+  for (const f of readdirSync(seedDir).filter((f) => f.endsWith(".sql")).sort()) {
+    if (seedDone.has(`seed/${f}`)) continue;
+    await db.exec(readFileSync(path.join(seedDir, f), "utf8"));
+    await db.query("insert into public._migrations values ($1)", [`seed/${f}`]);
   }
   return db;
 }

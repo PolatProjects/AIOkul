@@ -45,7 +45,7 @@ export default async function Konular() {
 
   return (
     <>
-      <Header title={head.name} sub={head.sub} active="/konular" student />
+      <Header head={head} active="/konular" />
       <main>
         <div className="wrap">
           <div className="row between" style={{ marginBottom: 12 }}>

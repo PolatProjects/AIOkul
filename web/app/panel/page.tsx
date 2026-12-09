@@ -2,7 +2,8 @@ import { asUser } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { setAiConsent, setConsent } from "../actions";
 import { Header } from "@/components/Header";
-import { ExamForm, JoinForm } from "./forms";
+import { ExamForm, GuardianCodeForm, InviteButton, JoinForm } from "./forms";
+import { headerInfo } from "@/lib/context";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,7 @@ const ROLE: Record<string, string> = {
   koc: "Koç",
   ogrenci: "Öğrenci",
   veli: "Veli",
+  yayin_editoru: "Yayın editörü",
 };
 const SCOPE: [string, string][] = [
   ["deneme", "Deneme sonuçları"],
@@ -92,7 +94,25 @@ export default async function Panel() {
         [uid],
       )
     ).rows;
-    return { me, admin, roles, exams, consents, errors, members, tenants, children };
+    const head = await headerInfo(tx, uid);
+    const invite = (
+      await tx.query<{ code: string; expires_at: string }>(
+        "select code, expires_at::text from public.guardian_invites where student_id = $1 and used_by is null and expires_at > now() order by created_at desc limit 1",
+        [uid],
+      )
+    ).rows[0];
+    const guardians = (
+      await tx.query<{ n: number }>("select count(*)::int as n from public.guardianships where student_id = $1", [uid])
+    ).rows[0].n;
+    const attempts = (
+      await tx.query<{ student_id: string; title: string; finished_at: string; correct: number; wrong: number; net: string }>(
+        `select a.student_id, coalesce(t.title, 'Test') as title, a.finished_at::text, a.correct, a.wrong, a.net::text
+         from public.test_attempts a left join public.tests t on t.id = a.test_id
+         where a.finished_at is not null and a.student_id <> $1 order by a.finished_at desc limit 30`,
+        [uid],
+      )
+    ).rows;
+    return { me, admin, roles, exams, consents, errors, members, tenants, children, head, invite, guardians, attempts };
   });
 
   const isStudent = data.roles.some((r) => r.role === "ogrenci");
@@ -133,12 +153,7 @@ export default async function Panel() {
 
   return (
     <>
-      <Header
-        title={data.me?.full_name ?? "AIOkul"}
-        sub={data.admin ? "Süper admin" : data.roles.map((r) => `${ROLE[r.role] ?? r.role} · ${r.kind === "kisisel" ? "Kişisel alan" : r.tenant}`).join("  ·  ") || "Veli veya koç olarak bağlı"}
-        active="/panel"
-        student={isStudent}
-      />
+      <Header head={data.head} active="/panel" />
       <main>
         <div className="wrap">
           <div className="grid">
@@ -198,6 +213,30 @@ export default async function Panel() {
               </section>
             )}
 
+            {isStudent && (
+              <section className="card">
+                <h2>Velim</h2>
+                <p className="muted">
+                  {data.guardians > 0
+                    ? `${data.guardians} veli hesabı bağlı. Veliler denemelerini, planını ve test sonuçlarını görebilir.`
+                    : "Bağlı velin yok. 18 yaşından küçüksen AI öğretmen için velinin izni gerekir."}
+                </p>
+                {data.invite ? (
+                  <p>
+                    Velinin kendi hesabıyla girip Panel'de yazacağı kod: <b className="code">{data.invite.code}</b>
+                    <span className="muted small"> · 7 gün geçerli</span>
+                  </p>
+                ) : null}
+                <InviteButton again={Boolean(data.invite)} />
+              </section>
+            )}
+            {!isStudent && !data.admin && (
+              <section className="card">
+                <h2>Çocuğumu bağla</h2>
+                <p className="muted">Çocuğunuz kendi hesabında Panel &gt; Velim bölümünden bir kod üretir. O kodu buraya yazın.</p>
+                <GuardianCodeForm />
+              </section>
+            )}
             {data.children.length > 0 && (
               <section className="card">
                 <h2>AI izinleri</h2>
@@ -239,6 +278,18 @@ export default async function Panel() {
                     <div key={id} className="card">
                       <h3>{list[0].full_name ?? "Öğrenci"}</h3>
                       {examList(list)}
+                      {data.attempts.filter((a) => a.student_id === id).length > 0 && (
+                        <>
+                          <h3 style={{ marginTop: 12 }}>Son test sonuçları</h3>
+                          <table>
+                            <tbody>
+                              {data.attempts.filter((a) => a.student_id === id).slice(0, 5).map((a, i) => (
+                                <tr key={i}><td>{a.title}</td><td className="n">{a.correct} D · {a.wrong} Y</td><td className="n"><b>{Number(a.net).toFixed(2)}</b></td></tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </>
+                      )}
                     </div>
                   ))}
                 </div>

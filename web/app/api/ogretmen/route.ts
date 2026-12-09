@@ -2,7 +2,7 @@
 // Sohbet veritabanına yazılmaz; geçmiş tarayıcıda tutulur ve her istekte gönderilir.
 import { asUser } from "@/lib/db";
 import { currentUserId } from "@/lib/session";
-import { FALLBACK, GATE_TEXT, MODEL, TEACHER_PROMPT, ai, aiGate, friendlyError, studentContext } from "@/lib/ai";
+import { FALLBACK, GATE_TEXT, MODEL, TEACHER_PROMPT, aiGate, friendlyError, recordUsage, studentContext } from "@/lib/ai";
 
 export const dynamic = "force-dynamic";
 
@@ -22,11 +22,11 @@ export async function POST(req: Request) {
   while (messages.length && messages[0].role !== "user") messages.shift();
   if (!messages.length || messages.at(-1)!.role !== "user") return new Response("Mesaj boş.", { status: 400 });
 
-  const { gate, context } = await asUser(uid, async (tx) => {
-    const gate = await aiGate(tx, uid, "ai_ogretmen");
-    return { gate, context: gate === "ok" ? await studentContext(tx, uid) : "" };
+  const { gate, ctx, context } = await asUser(uid, async (tx) => {
+    const g = await aiGate(tx, uid);
+    return { ...g, context: g.gate === "ok" ? await studentContext(tx, uid) : "" };
   });
-  if (gate !== "ok") return new Response(GATE_TEXT[gate], { status: 403 });
+  if (gate !== "ok" || !ctx) return new Response(GATE_TEXT[gate as Exclude<typeof gate, "ok">], { status: 403 });
 
   const enc = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
@@ -34,7 +34,7 @@ export async function POST(req: Request) {
       let sent = false;
       const sep = () => (sent ? "\n\n" : "");
       try {
-        const s = ai().beta.messages.stream({
+        const s = ctx.client.beta.messages.stream({
           ...FALLBACK,
           model: MODEL,
           max_tokens: 8000,
@@ -53,6 +53,7 @@ export async function POST(req: Request) {
           }
         }
         const final = await s.finalMessage();
+        await recordUsage(uid, ctx, "sohbet", final.model, final.usage);
         if (final.stop_reason === "refusal") {
           controller.enqueue(enc.encode(sep() + "Bu soruya cevap veremiyorum. Soruyu başka şekilde sorar mısın?"));
         } else if (final.stop_reason === "max_tokens") {

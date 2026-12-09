@@ -9,7 +9,7 @@ export default async function Cozum() {
   const { head, blocked } = await aiPage();
   return (
     <>
-      <Header title={head.name} sub={head.sub} active="/cozum" student />
+      <Header head={head} active="/cozum" />
       <main>
         <div className="wrap">
           <h2>Çözümümü göster</h2>

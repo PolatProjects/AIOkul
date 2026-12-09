@@ -15,7 +15,7 @@ export default async function Ayarlar() {
   const days = Math.max(0, Math.round((new Date(`${s.exam_date}T00:00:00`).getTime() - new Date().setHours(0, 0, 0, 0)) / 864e5));
   return (
     <>
-      <Header title={head.name} sub={head.sub} active="/ayarlar" student />
+      <Header head={head} active="/ayarlar" />
       <main>
         <div className="wrap">
           <h2>Ayarlar</h2>

@@ -8,7 +8,7 @@ export default async function Ogretmen() {
   const { head, blocked } = await aiPage();
   return (
     <>
-      <Header title={head.name} sub={head.sub} active="/ogretmen" student />
+      <Header head={head} active="/ogretmen" />
       <main>
         <div className="wrap">
           <h2>AI öğretmen</h2>

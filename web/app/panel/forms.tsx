@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { addExam, joinSchool, type FormState } from "../actions";
+import { acceptGuardianInvite, addExam, createGuardianInvite, joinSchool, type FormState } from "../actions";
 
 const SECTIONS = [
   ["Türkçe", 40, "tr"],
@@ -60,6 +60,27 @@ export function JoinForm() {
         <input name="code" placeholder="Davet kodu (örn. PILOT1)" style={{ flex: 1 }} />
         <button disabled={pending}>Katıl</button>
       </div>
+      <Msg s={state} />
+    </form>
+  );
+}
+
+export function InviteButton({ again }: { again: boolean }) {
+  const [state, action, pending] = useActionState(createGuardianInvite, {});
+  return (
+    <form action={action}>
+      <button className="s" disabled={pending}>{again ? "Yeni kod üret" : "Veli davet kodu üret"}</button>
+      <Msg s={state} />
+    </form>
+  );
+}
+
+export function GuardianCodeForm() {
+  const [state, action, pending] = useActionState(acceptGuardianInvite, {});
+  return (
+    <form action={action} className="row">
+      <input name="code" placeholder="Örn. K7M2QX" maxLength={12} style={{ textTransform: "uppercase" }} />
+      <button className="p" disabled={pending}>Bağla</button>
       <Msg s={state} />
     </form>
   );

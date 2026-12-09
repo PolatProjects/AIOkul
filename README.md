@@ -22,11 +22,12 @@ PostgreSQL 14+ kurulu bir makinede (root olmayan kullanıcıyla):
 bash supabase/tests/run.sh
 ```
 
-Test; öğrencinin, velinin, okul yöneticisinin, ders öğretmeninin ve başka okulun öğretmeninin neyi görüp neyi göremediğini kontrol eder.
+Test (65 kontrol); öğrencinin, velinin, okul yöneticisinin, öğretmenlerin, yayınevinin ve bağımsız öğretmenin neyi görüp neyi göremediğini; soru cevaplarının çözüm bitmeden gizli kaldığını, puanı öğrencinin değiştiremediğini, ücretli testin satın almadan çözülemediğini ve AI anahtarlarının kimde görünür olduğunu kontrol eder.
 
 ## Sıradaki adımlar
 
-1. Web uygulamasına prototipteki ekranların taşınması (plan, konular, AI öğretmen, fotoğrafla analiz).
-2. Supabase projesi ve gerçek giriş (şimdilik geçici veritabanı).
-3. AI öğretmen servisi (Claude API): sohbet, mini test, fotoğraftan çözüm analizi.
-4. Expo mobil uygulama: kamera ile canlı çözüm takibi.
+1. Supabase projesi ve gerçek giriş (şimdilik geçici veritabanı ve örnek kişiler).
+2. Gerçek ödeme sağlayıcısı (test satışı ve özel ders; şimdilik demo).
+3. Expo mobil uygulama: kamera ile canlı çözüm takibi.
+4. Öğretmenin dijital AI kopyası ve canlı ders (görüntülü görüşme).
+5. Dünya kampüsü (moderasyonlu öğrenci topluluğu).

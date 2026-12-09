@@ -21,10 +21,33 @@ Giriş ekranında örnek kişilerden birini seçin:
 | Elif Şahin | Bağımsız öğrenci | Kendi verisi; PILOT1 koduyla okula katılabilir |
 | Can Öztürk | Elif'in koçu | Elif'in denemeleri |
 | Burak Arslan | Diğer Lise öğrencisi | Pilot Lise'den kimse onu göremez |
-| Platform Yöneticisi | Süper admin | Okullar ve üye sayıları; öğrenme verisi yok |
+| Derya Koç | Demo Yayınevi editörü | Yayınevi soru bankası, ücretli/ücretsiz testler, satışlar |
+| Selin Aydın | Bağımsız matematik öğretmeni | Özel ders profili, ders saatleri, rezervasyonlar; kendi testleri |
+| Ayten Şahin | Elif'in annesi (henüz bağlı değil) | Elif'in ürettiği davet koduyla bağlanır |
+| Platform Yöneticisi | Süper admin | Okullar ve üye sayıları, dolar kuru ve komisyon ayarı; öğrenme verisi yok |
 
-Sayfalar: **Panel** (denemeler, okul izinleri, hata profili), **Haftalık plan** (eksik konular ve son denemede zayıf çıkan derslerden otomatik), **Konular** (TYT/AYT konu takibi), **Ayarlar** (alan, hedef, günlük saat, sınav tarihi). Plan, konular ve ayarlar yalnızca öğrencilere görünür.
+Öğrenci sayfaları:
 
-Yeni bir migration eklendiğinde mevcut geçici veritabanı silinmeden güncellenir; uygulanan dosyalar `_migrations` tablosunda tutulur.
+- **Bugün:** günün görevleri, sınava kalan gün, okulun verdiği testler, tekrar edilecek konular, yaklaşan özel dersler.
+- **Panel:** denemeler, okul izinleri, hata profili, veli davet kodu.
+- **Haftalık plan** ve **Konular:** eksik konulardan ve son denemeden otomatik plan; TYT/AYT konu takibi.
+- **Testler:** AI mini test (AI yazar, ikinci bir AI cevabı görmeden çözüp müfredata uygunluğunu denetler), okulun atadığı testler, test marketi (demo ödeme). Yanlış yapılan konular “tekrar” olur.
+- **AI öğretmen** ve **Çözümümü göster:** sohbet ve fotoğraftan çözüm analizi (18 yaş altına veli izniyle).
+- **Özel ders:** bağımsız öğretmenlerin boş saatlerinden rezervasyon (demo ödeme).
+- **Ayarlar** ve **AI anahtarı:** alan/hedef/saat; hangi anahtarın kullanıldığı ve aylık harcama.
+
+Öğretmen, okul yöneticisi, yayınevi editörü:
+
+- **Soru bankası ve testler:** soru ekleme, AI ile soru önerme (denetimden geçenler onaya düşer), onay, test oluşturma, şubeye atama veya fiyat verip markette yayınlama. İçinde onaysız soru olan test yayınlanamaz (veritabanı engeller).
+- **Özel ders ver:** okuldan bağımsız öğretmen profili, ders saatleri, rezervasyonlar.
+- **AI anahtarı ve kullanım:** okul/yayınevi anahtarı, kişi başı aylık sınır, kim ne kadar harcadı.
+
+## AI anahtarı (kendi anahtarını getir)
+
+AI özellikleri öncelik sırasıyla şu anahtarla çalışır: öğrencinin okulunun anahtarı, velisinin anahtarı, kendi anahtarı (öğrenci olmayanlarda: kendi anahtarı, sonra çalıştığı kurumun anahtarı). Hiçbiri yoksa `web/.env.local` içindeki `ANTHROPIC_API_KEY` (geliştirme için platform anahtarı) kullanılır. Anahtarlar AES-256-GCM ile şifrelenip saklanır; şifreleme sırrı `AIOKUL_SECRET` ortam değişkeninden (32 baytlık base64) okunur, yoksa geliştirme için `.data/secret.key` dosyası üretilir. Her AI çağrısının token ve dolar karşılığı `ai_usage` tablosuna kişi bazında yazılır.
+
+Ödemeler (test satışı, özel ders) şimdilik **demo**: satın alma kaydı tutulur, para çekilmez. Gerçek ödeme sağlayıcısı (iyzico, PayTR vb.) sonra bağlanacak.
+
+Yeni bir migration veya örnek veri dosyası (`lib/seeds/`) eklendiğinde mevcut geçici veritabanı silinmeden güncellenir; uygulanan dosyalar `_migrations` tablosunda tutulur.
 
 Her sayfa isteği, seçilen kişi olarak ve satır güvenliği (RLS) açıkken çalışır. Yani "kim neyi görür" kararını uygulama kodu değil veritabanı verir.

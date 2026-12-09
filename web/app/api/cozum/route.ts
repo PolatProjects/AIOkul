@@ -5,7 +5,7 @@ import { currentUserId } from "@/lib/session";
 import { SUBJECTS } from "@/lib/curriculum";
 import {
   ANALYSIS_PROMPT, ANALYSIS_SCHEMA, ERROR_TYPES, FALLBACK, GATE_TEXT, MODEL,
-  ai, aiGate, friendlyError, type Analysis,
+  aiGate, friendlyError, recordUsage, type Analysis,
 } from "@/lib/ai";
 
 export const dynamic = "force-dynamic";
@@ -29,8 +29,8 @@ export async function POST(req: Request) {
   }
   if (file.size > MAX_BYTES) return json({ error: "Fotoğraf 4 MB'tan küçük olmalı." }, 400);
 
-  const gate = await asUser(uid, (tx) => aiGate(tx, uid, "ai_ogretmen"));
-  if (gate !== "ok") return json({ error: GATE_TEXT[gate] }, 403);
+  const { gate, ctx } = await asUser(uid, (tx) => aiGate(tx, uid));
+  if (gate !== "ok" || !ctx) return json({ error: GATE_TEXT[gate as Exclude<typeof gate, "ok">] }, 403);
 
   const data = Buffer.from(await file.arrayBuffer()).toString("base64");
   const hint = SUBJECTS.find((s) => s.id === subjectHint);
@@ -41,7 +41,7 @@ export async function POST(req: Request) {
 
   let result: Analysis;
   try {
-    const msg = await ai().beta.messages.create({
+    const msg = await ctx.client.beta.messages.create({
       ...FALLBACK,
       model: MODEL,
       max_tokens: 8000,
@@ -58,6 +58,7 @@ export async function POST(req: Request) {
         },
       ],
     });
+    await recordUsage(uid, ctx, "foto", msg.model, msg.usage);
     if (msg.stop_reason === "refusal") return json({ error: "Bu fotoğraf analiz edilemedi. Başka bir fotoğraf deneyin." }, 422);
     if (msg.stop_reason === "max_tokens") return json({ error: "Analiz yarıda kaldı. Tek bir soru içeren fotoğraf deneyin." }, 422);
     const out = msg.content.find((b) => b.type === "text");
