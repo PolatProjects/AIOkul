@@ -5,7 +5,8 @@ Supabase hesabı gerekmeden çalışır. Veritabanı, uygulamanın içinde çal�
 ```bash
 cd web
 npm install
-npm run dev        # http://localhost:3000
+npm run dev        # http://localhost:3001
+npx next dev -p 3005   # 3001 de doluysa başka bir port seçin
 npm run db:reset   # veritabanını silip örnek veriyle baştan kurar (sunucuyu yeniden başlatın)
 ```
 
