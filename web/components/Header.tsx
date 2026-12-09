@@ -5,6 +5,8 @@ const LINKS = [
   ["/panel", "Panel"],
   ["/plan", "Haftalık plan"],
   ["/konular", "Konular"],
+  ["/ogretmen", "AI öğretmen"],
+  ["/cozum", "Çözümümü göster"],
   ["/ayarlar", "Ayarlar"],
 ] as const;
 

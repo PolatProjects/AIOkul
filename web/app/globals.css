@@ -57,3 +57,19 @@ details.subj summary { cursor: pointer; display: grid; grid-template-columns: mi
 select { font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; background: #fff; min-height: 36px; }
 .st-bitti { color: var(--ok); } .st-tekrar { color: #a86b00; } .st-calisiyor { font-weight: 600; }
 @media (max-width: 600px) { .topic { grid-template-columns: 1fr; } }
+
+/* AI öğretmen */
+.chat { display: flex; flex-direction: column; gap: 10px; }
+.chat textarea { flex: 1; font: inherit; padding: 10px; border: 1px solid var(--line, #ccc); border-radius: 10px; resize: vertical; }
+.bubble { padding: 10px 14px; border-radius: 14px; max-width: 85%; white-space: pre-wrap; line-height: 1.5; }
+.bubble.user { align-self: flex-end; background: var(--accent-soft, #e6efe9); }
+.bubble.assistant { align-self: flex-start; background: var(--soft, #f4f4f1); }
+.starters { display: flex; flex-wrap: wrap; gap: 8px; }
+.small { font-size: 13px; }
+.preview { max-width: 100%; max-height: 320px; border-radius: 10px; margin: 8px 0; display: block; }
+.steps { padding-left: 20px; }
+.steps li { margin-bottom: 10px; }
+.steps li.ok::marker { color: var(--ok); }
+.steps li.bad::marker { color: var(--red, #c0392b); }
+.pre { white-space: pre-wrap; }
+.off { color: var(--red, #c0392b); }

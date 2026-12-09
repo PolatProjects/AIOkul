@@ -89,3 +89,21 @@ export async function joinSchool(_prev: FormState, formData: FormData): Promise<
   revalidatePath("/panel");
   return { ok: "Okula katıldınız. Okulun neyi görebileceğini aşağıdan seçebilirsiniz." };
 }
+
+/** Veli, çocuğu için AI öğretmen / kamera iznini açar veya kapatır. */
+export async function setAiConsent(formData: FormData) {
+  const uid = await requireUser();
+  const student = String(formData.get("student") ?? "");
+  const feature = String(formData.get("feature") ?? "");
+  const granted = formData.get("granted") === "true";
+  if (!["ai_ogretmen", "kamera"].includes(feature)) return;
+  await asUser(uid, (tx) =>
+    tx.query(
+      `insert into public.ai_consents (student_id, feature, granted, granted_by, updated_at)
+       values ($1, $2, $3, $4, now())
+       on conflict (student_id, feature) do update set granted = excluded.granted, granted_by = excluded.granted_by, updated_at = now()`,
+      [student, feature, granted, uid],
+    ),
+  );
+  revalidatePath("/panel");
+}

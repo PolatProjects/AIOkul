@@ -1,6 +1,6 @@
 import { asUser } from "@/lib/db";
 import { requireUser } from "@/lib/session";
-import { setConsent } from "../actions";
+import { setAiConsent, setConsent } from "../actions";
 import { Header } from "@/components/Header";
 import { ExamForm, JoinForm } from "./forms";
 
@@ -82,7 +82,17 @@ export default async function Panel() {
            left join public.memberships m on m.tenant_id = t.id group by t.id order by t.kind, t.name`,
         )).rows
       : [];
-    return { me, admin, roles, exams, consents, errors, members, tenants };
+    const children = (
+      await tx.query<{ id: string; full_name: string; ai: boolean; kamera: boolean }>(
+        `select p.id, p.full_name,
+                coalesce((select granted from public.ai_consents c where c.student_id = p.id and c.feature = 'ai_ogretmen'), false) as ai,
+                coalesce((select granted from public.ai_consents c where c.student_id = p.id and c.feature = 'kamera'), false) as kamera
+         from public.guardianships g join public.profiles p on p.id = g.student_id
+         where g.guardian_id = $1 order by p.full_name`,
+        [uid],
+      )
+    ).rows;
+    return { me, admin, roles, exams, consents, errors, members, tenants, children };
   });
 
   const isStudent = data.roles.some((r) => r.role === "ogrenci");
@@ -183,8 +193,31 @@ export default async function Panel() {
                     ))}
                   </div>
                 ) : (
-                  <p className="empty">Henüz hata kaydı yok. Fotoğrafla çözüm analizi geldiğinde burada birikecek.</p>
+                  <p className="empty">Henüz hata kaydı yok. “Çözümümü göster” sayfasında çözdüğün soruların fotoğrafını gönderdikçe burada birikecek.</p>
                 )}
+              </section>
+            )}
+
+            {data.children.length > 0 && (
+              <section className="card">
+                <h2>AI izinleri</h2>
+                <p className="muted">
+                  18 yaşından küçük öğrenciler AI öğretmeni ve kamerayı ancak veli izniyle kullanabilir. Fotoğraflar ve kamera görüntüsü saklanmaz; yalnızca çözüm adımları ve hata türleri kaydedilir.
+                </p>
+                {data.children.map((c) => (
+                  <div key={c.id} style={{ marginBottom: 12 }}>
+                    <h3>{c.full_name}</h3>
+                    {([["ai_ogretmen", "AI öğretmen ve fotoğrafla çözüm analizi", c.ai], ["kamera", "Canlı kamera oturumları (yakında)", c.kamera]] as const).map(([k, label, on]) => (
+                      <form key={k} action={setAiConsent} className="consent">
+                        <input type="hidden" name="student" value={c.id} />
+                        <input type="hidden" name="feature" value={k} />
+                        <input type="hidden" name="granted" value={String(!on)} />
+                        <span>{label} <span className={on ? "on" : "off"}>{on ? "açık" : "kapalı"}</span></span>
+                        <button className="s">{on ? "Kapat" : "Aç"}</button>
+                      </form>
+                    ))}
+                  </div>
+                ))}
               </section>
             )}
 

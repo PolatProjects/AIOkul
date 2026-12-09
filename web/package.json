@@ -9,6 +9,7 @@
     "db:reset": "rm -rf .data"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0",
     "@electric-sql/pglite": "0.3.15",
     "next": "16.5.1",
     "react": "19.3.1",

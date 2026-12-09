@@ -9,6 +9,7 @@ create role authenticated;
 \i supabase/migrations/0001_cok_kiracili_sema.sql
 \i supabase/migrations/0002_dersler.sql
 \i supabase/migrations/0003_ogrenci_ayarlari.sql
+\i supabase/migrations/0004_ai_izinleri.sql
 grant usage on schema public, auth to authenticated;
 grant all on all tables in schema public to authenticated;
 grant execute on all functions in schema public, auth to authenticated;
@@ -105,6 +106,34 @@ do $$ begin
     insert into r values ('baska ogrenci ayar yazamaz', false);
   exception when insufficient_privilege then
     insert into r values ('baska ogrenci ayar yazamaz', true);
+  end;
+end $$;
+
+-- Veli izni (AI / kamera)
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+insert into r select 'izin yokken ogrenci AI kullanamaz', not public.ai_allowed('00000000-0000-0000-0000-00000000000a', 'ai_ogretmen');
+do $$ begin
+  begin
+    insert into public.ai_consents (student_id, feature, granted_by) values ('00000000-0000-0000-0000-00000000000a', 'ai_ogretmen', '00000000-0000-0000-0000-00000000000a');
+    insert into r values ('ogrenci kendi AI iznini veremez', false);
+  exception when insufficient_privilege then
+    insert into r values ('ogrenci kendi AI iznini veremez', true);
+  end;
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+insert into public.ai_consents (student_id, feature, granted_by) values ('00000000-0000-0000-0000-00000000000a', 'ai_ogretmen', '00000000-0000-0000-0000-00000000000b');
+insert into r select 'veli izni gorur', count(*) = 1 from public.ai_consents;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+insert into r select 'veli izni verince ogrenci AI kullanabilir', public.ai_allowed('00000000-0000-0000-0000-00000000000a', 'ai_ogretmen');
+insert into r select 'AI izni kamera iznini acmaz', not public.ai_allowed('00000000-0000-0000-0000-00000000000a', 'kamera');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000f');
+insert into r select 'baska ogrenci AI iznini goremez', count(*) = 0 from public.ai_consents;
+do $$ begin
+  begin
+    insert into public.ai_consents (student_id, feature, granted_by) values ('00000000-0000-0000-0000-00000000000a', 'kamera', '00000000-0000-0000-0000-00000000000f');
+    insert into r values ('veli olmayan izin veremez', false);
+  exception when insufficient_privilege then
+    insert into r values ('veli olmayan izin veremez', true);
   end;
 end $$;
 
