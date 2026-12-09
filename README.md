@@ -8,6 +8,7 @@ YKS'ye (TYT/AYT) hazırlanan öğrenciler için AI öğretmenli dijital okul. Ö
 
 | Klasör | İçerik |
 | --- | --- |
+| `web/` | Next.js web uygulaması. Şimdilik geçici gömülü veritabanıyla çalışır, örnek kişilerle giriş yapılır. Ayrıntı: [web/README.md](web/README.md) |
 | `prototype/` | Tek dosyalık çalışan prototip (plan, konu takibi, deneme, AI öğretmen, fotoğrafla çözüm analizi, mini test). claude.ai Artifact olarak çalışır; AI ve kayıt özellikleri orada açılır. |
 | `supabase/migrations/` | Çok kiracılı PostgreSQL şeması ve satır seviyesinde güvenlik (RLS) kuralları |
 | `supabase/tests/` | Yetki kurallarını gerçek bir PostgreSQL üzerinde deneyen test |
@@ -25,7 +26,7 @@ Test; öğrencinin, velinin, okul yöneticisinin, ders öğretmeninin ve başka 
 
 ## Sıradaki adımlar
 
-1. Next.js web uygulaması: giriş, öğrenci paneli (prototipteki ekranlar), okul yöneticisi paneli.
-2. Supabase projesi ve bu migration'ların uygulanması.
+1. Web uygulamasına prototipteki ekranların taşınması (plan, konular, AI öğretmen, fotoğrafla analiz).
+2. Supabase projesi ve gerçek giriş (şimdilik geçici veritabanı).
 3. AI öğretmen servisi (Claude API): sohbet, mini test, fotoğraftan çözüm analizi.
 4. Expo mobil uygulama: kamera ile canlı çözüm takibi.

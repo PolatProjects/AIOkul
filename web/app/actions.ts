@@ -1,0 +1,91 @@
+"use server";
+
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { asUser } from "@/lib/db";
+import { COOKIE, requireUser } from "@/lib/session";
+
+export async function login(formData: FormData) {
+  const id = String(formData.get("id") ?? "");
+  if (!/^[0-9a-f-]{36}$/.test(id)) return;
+  (await cookies()).set(COOKIE, id, { httpOnly: true, sameSite: "lax", path: "/" });
+  redirect("/panel");
+}
+
+export async function logout() {
+  (await cookies()).delete(COOKIE);
+  redirect("/");
+}
+
+const TYT = [
+  ["Türkçe", 40, "tr"],
+  ["Sosyal Bilimler", 20, "so"],
+  ["Temel Matematik", 40, "ma"],
+  ["Fen Bilimleri", 20, "fe"],
+] as const;
+
+export type FormState = { error?: string; ok?: string };
+
+export async function addExam(_prev: FormState, formData: FormData): Promise<FormState> {
+  const uid = await requireUser();
+  const name = String(formData.get("name") ?? "").trim().slice(0, 80);
+  const takenOn = String(formData.get("taken_on") ?? "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(takenOn)) return { error: "Tarih seçin." };
+  const sections = TYT.map(([label, q, key]) => ({
+    label,
+    q,
+    c: Math.max(0, Math.floor(Number(formData.get(`${key}_d`) || 0))),
+    w: Math.max(0, Math.floor(Number(formData.get(`${key}_y`) || 0))),
+  }));
+  const bad = sections.find((s) => s.c + s.w > s.q);
+  if (bad) return { error: `${bad.label}: doğru + yanlış ${bad.q} soruyu geçemez.` };
+  if (sections.every((s) => s.c + s.w === 0)) return { error: "En az bir dersin sonucunu girin." };
+  try {
+    await asUser(uid, async (tx) => {
+      const r = await tx.query<{ id: string }>(
+        "insert into public.exams (student_id, kind, taken_on, name) values ($1, 'TYT', $2, $3) returning id",
+        [uid, takenOn, name],
+      );
+      for (const s of sections) {
+        await tx.query(
+          "insert into public.exam_sections (exam_id, name, questions, correct, wrong) values ($1, $2, $3, $4, $5)",
+          [r.rows[0].id, s.label, s.q, s.c, s.w],
+        );
+      }
+    });
+  } catch {
+    return { error: "Deneme kaydedilemedi. Yalnızca öğrenciler kendi denemesini girebilir." };
+  }
+  revalidatePath("/panel");
+  return { ok: "Deneme kaydedildi." };
+}
+
+export async function setConsent(formData: FormData) {
+  const uid = await requireUser();
+  const tenant = String(formData.get("tenant") ?? "");
+  const scope = String(formData.get("scope") ?? "");
+  const granted = formData.get("granted") === "true";
+  await asUser(uid, (tx) =>
+    tx.query(
+      `insert into public.sharing_consents (student_id, tenant_id, scope, granted, updated_at)
+       values ($1, $2, $3, $4, now())
+       on conflict (student_id, tenant_id, scope) do update set granted = excluded.granted, updated_at = now()`,
+      [uid, tenant, scope, granted],
+    ),
+  );
+  revalidatePath("/panel");
+}
+
+export async function joinSchool(_prev: FormState, formData: FormData): Promise<FormState> {
+  const uid = await requireUser();
+  const code = String(formData.get("code") ?? "").trim().toUpperCase();
+  if (!code) return { error: "Okulun davet kodunu girin." };
+  try {
+    await asUser(uid, (tx) => tx.query("select public.join_school($1)", [code]));
+  } catch {
+    return { error: "Bu kodla aktif bir okul bulunamadı." };
+  }
+  revalidatePath("/panel");
+  return { ok: "Okula katıldınız. Okulun neyi görebileceğini aşağıdan seçebilirsiniz." };
+}

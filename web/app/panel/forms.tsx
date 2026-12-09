@@ -1,0 +1,66 @@
+"use client";
+
+import { useActionState } from "react";
+import { addExam, joinSchool, type FormState } from "../actions";
+
+const SECTIONS = [
+  ["Türkçe", 40, "tr"],
+  ["Sosyal Bilimler", 20, "so"],
+  ["Temel Matematik", 40, "ma"],
+  ["Fen Bilimleri", 20, "fe"],
+] as const;
+
+function Msg({ s }: { s: FormState }) {
+  if (s.error) return <p className="msg-err">{s.error}</p>;
+  if (s.ok) return <p className="msg-ok">{s.ok}</p>;
+  return null;
+}
+
+export function ExamForm({ today }: { today: string }) {
+  const [state, action, pending] = useActionState(addExam, {});
+  return (
+    <form action={action}>
+      <div className="row" style={{ marginBottom: 10 }}>
+        <label style={{ flex: 2 }}>
+          Ad
+          <input name="name" placeholder="Örn. Türkiye geneli 2" />
+        </label>
+        <label style={{ flex: 1 }}>
+          Tarih
+          <input type="date" name="taken_on" defaultValue={today} />
+        </label>
+      </div>
+      <div className="netin muted">
+        <span>TYT dersi</span>
+        <span>Doğru</span>
+        <span>Yanlış</span>
+      </div>
+      {SECTIONS.map(([n, q, k]) => (
+        <div className="netin" key={k}>
+          <span>
+            {n} <span className="muted">({q})</span>
+          </span>
+          <input name={`${k}_d`} type="number" min={0} max={q} inputMode="numeric" aria-label={`${n} doğru`} />
+          <input name={`${k}_y`} type="number" min={0} max={q} inputMode="numeric" aria-label={`${n} yanlış`} />
+        </div>
+      ))}
+      <button className="p" disabled={pending}>
+        {pending ? "Kaydediliyor…" : "Denemeyi kaydet"}
+      </button>
+      <Msg s={state} />
+    </form>
+  );
+}
+
+export function JoinForm() {
+  const [state, action, pending] = useActionState(joinSchool, {});
+  return (
+    <form action={action}>
+      <div className="row">
+        <input name="code" placeholder="Davet kodu (örn. PILOT1)" style={{ flex: 1 }} />
+        <button disabled={pending}>Katıl</button>
+      </div>
+      <Msg s={state} />
+    </form>
+  );
+}

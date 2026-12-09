@@ -1,0 +1,251 @@
+import { asUser } from "@/lib/db";
+import { requireUser } from "@/lib/session";
+import { logout, setConsent } from "../actions";
+import { ExamForm, JoinForm } from "./forms";
+
+export const dynamic = "force-dynamic";
+
+const ROLE: Record<string, string> = {
+  okul_yoneticisi: "Okul yöneticisi",
+  ogretmen: "Öğretmen",
+  sinif_ogretmeni: "Sınıf öğretmeni",
+  rehberlik: "Rehberlik",
+  koc: "Koç",
+  ogrenci: "Öğrenci",
+  veli: "Veli",
+};
+const SCOPE: [string, string][] = [
+  ["deneme", "Deneme sonuçları"],
+  ["konu", "Konu ilerlemesi"],
+  ["plan", "Çalışma planı"],
+  ["kamera_ozet", "Kamera oturumu özetleri"],
+  ["hata", "Hata profili"],
+];
+const ERR: Record<string, string> = {
+  okuma: "Okuma / dikkat", islem: "İşlem", kavram: "Kavram", strateji: "Strateji", zaman: "Zaman", kontrol: "Kontrol etmeme",
+};
+
+type Exam = { id: string; student_id: string; full_name: string | null; taken_on: string; name: string; net: string; sections: { n: string; net: number }[] };
+
+function localToday() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+const fmtDate = (s: string) => new Date(`${s}T12:00:00`).toLocaleDateString("tr-TR", { day: "numeric", month: "short", year: "numeric" });
+
+export default async function Panel() {
+  const uid = await requireUser();
+  const data = await asUser(uid, async (tx) => {
+    const me = (await tx.query<{ full_name: string }>("select full_name from public.profiles where id = $1", [uid])).rows[0];
+    const admin = (await tx.query<{ a: boolean }>("select public.is_platform_admin() as a")).rows[0].a;
+    const roles = (
+      await tx.query<{ role: string; tenant_id: string; tenant: string; kind: string }>(
+        `select m.role, m.tenant_id, t.name as tenant, t.kind from public.memberships m
+         join public.tenants t on t.id = m.tenant_id where m.user_id = $1 and m.active order by t.name`,
+        [uid],
+      )
+    ).rows;
+    const exams = (
+      await tx.query<Exam>(
+        `select e.id, e.student_id, p.full_name, e.taken_on::text, e.name, sum(s.net)::text as net,
+                json_agg(json_build_object('n', s.name, 'net', s.net) order by array_position(array['Türkçe','Sosyal Bilimler','Temel Matematik','Fen Bilimleri'], s.name), s.name) as sections
+         from public.exams e
+         left join public.profiles p on p.id = e.student_id
+         join public.exam_sections s on s.exam_id = e.id
+         group by e.id, p.full_name order by p.full_name, e.taken_on`,
+      )
+    ).rows;
+    const consents = (
+      await tx.query<{ tenant_id: string; scope: string; granted: boolean }>(
+        "select tenant_id, scope, granted from public.sharing_consents where student_id = $1",
+        [uid],
+      )
+    ).rows;
+    const errors = (
+      await tx.query<{ error_type: string; c: number }>(
+        "select error_type, count(*)::int as c from public.error_events where student_id = $1 group by 1 order by 2 desc",
+        [uid],
+      )
+    ).rows;
+    const members = (
+      await tx.query<{ tenant: string; full_name: string | null; role: string }>(
+        `select t.name as tenant, p.full_name, m.role from public.memberships m
+         join public.tenants t on t.id = m.tenant_id left join public.profiles p on p.id = m.user_id
+         where m.user_id <> $1 order by t.name, m.role, p.full_name`,
+        [uid],
+      )
+    ).rows;
+    const tenants = admin
+      ? (await tx.query<{ name: string; kind: string; n: number }>(
+          `select t.name, t.kind, count(m.id)::int as n from public.tenants t
+           left join public.memberships m on m.tenant_id = t.id group by t.id order by t.kind, t.name`,
+        )).rows
+      : [];
+    return { me, admin, roles, exams, consents, errors, members, tenants };
+  });
+
+  const isStudent = data.roles.some((r) => r.role === "ogrenci");
+  const schools = data.roles.filter((r) => r.role === "ogrenci" && r.kind === "okul");
+  const byStudent = new Map<string, Exam[]>();
+  for (const e of data.exams) byStudent.set(e.student_id, [...(byStudent.get(e.student_id) ?? []), e]);
+  const ownExams = byStudent.get(uid) ?? [];
+  const others = [...byStudent.entries()].filter(([id]) => id !== uid);
+  const errMax = Math.max(1, ...data.errors.map((e) => e.c));
+
+  const examList = (list: Exam[]) => (
+    <>
+      <table>
+        <thead>
+          <tr><th>Tarih</th><th>Deneme</th><th className="n">TYT net</th></tr>
+        </thead>
+        <tbody>
+          {list.map((e) => (
+            <tr key={e.id}>
+              <td>{fmtDate(e.taken_on)}</td>
+              <td>{e.name || "Deneme"}<div className="muted">{e.sections.map((s) => `${s.n} ${Number(s.net).toFixed(2)}`).join(" · ")}</div></td>
+              <td className="n"><b>{Number(e.net).toFixed(2)}</b></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="bars" aria-label="Net gelişimi">
+        {list.map((e) => (
+          <div className="bar" key={e.id}>
+            <span className="muted">{fmtDate(e.taken_on)}</span>
+            <i style={{ width: `${(Number(e.net) / 120) * 100}%` }} />
+            <span className="n">{Number(e.net).toFixed(1)}</span>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+
+  return (
+    <>
+      <header className="top">
+        <div className="wrap row between">
+          <div>
+            <h1>{data.me?.full_name ?? "AIOkul"}</h1>
+            <p>
+              {data.admin ? "Süper admin" : data.roles.map((r) => `${ROLE[r.role] ?? r.role} · ${r.kind === "kisisel" ? "Kişisel alan" : r.tenant}`).join("  ·  ") ||
+                "Veli veya koç olarak bağlı"}
+            </p>
+          </div>
+          <form action={logout}><button>Kişi değiştir</button></form>
+        </div>
+      </header>
+      <main>
+        <div className="wrap">
+          <div className="grid">
+            {isStudent && (
+              <section className="card">
+                <h2>Denemelerim</h2>
+                {ownExams.length ? examList(ownExams) : <p className="empty">Henüz deneme yok.</p>}
+              </section>
+            )}
+            {isStudent && (
+              <section className="card">
+                <h2>Yeni deneme</h2>
+                <ExamForm today={localToday()} />
+              </section>
+            )}
+            {isStudent && (
+              <section className="card">
+                <h2>Okulum neyi görebilir?</h2>
+                {schools.length === 0 && <p className="empty">Bir okula bağlı değilsiniz. Verileriniz yalnızca sizde, velinizde ve koçunuzda.</p>}
+                {schools.map((s) => (
+                  <div key={s.tenant_id} style={{ marginBottom: 12 }}>
+                    <h3>{s.tenant}</h3>
+                    {SCOPE.map(([k, label]) => {
+                      const on = data.consents.some((c) => c.tenant_id === s.tenant_id && c.scope === k && c.granted);
+                      return (
+                        <form key={k} action={setConsent} className="consent">
+                          <input type="hidden" name="tenant" value={s.tenant_id} />
+                          <input type="hidden" name="scope" value={k} />
+                          <input type="hidden" name="granted" value={String(!on)} />
+                          <span>{label} <span className={on ? "on" : "off"}>{on ? "açık" : "kapalı"}</span></span>
+                          <button className="s">{on ? "Kapat" : "Aç"}</button>
+                        </form>
+                      );
+                    })}
+                  </div>
+                ))}
+                <h3 style={{ marginTop: 14 }}>Bir okula katıl</h3>
+                <JoinForm />
+              </section>
+            )}
+            {isStudent && (
+              <section className="card">
+                <h2>Hata profilim</h2>
+                {data.errors.length ? (
+                  <div className="bars">
+                    {data.errors.map((e) => (
+                      <div className="bar" key={e.error_type}>
+                        <span>{ERR[e.error_type] ?? e.error_type}</span>
+                        <i style={{ width: `${(e.c / errMax) * 100}%`, background: "var(--red)" }} />
+                        <span className="n">{e.c}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="empty">Henüz hata kaydı yok. Fotoğrafla çözüm analizi geldiğinde burada birikecek.</p>
+                )}
+              </section>
+            )}
+
+            {(!isStudent || others.length > 0) && (
+              <section className="card" style={{ gridColumn: "1 / -1" }}>
+                <h2>Görebildiğim öğrenciler</h2>
+                <p className="muted">
+                  Bu liste tek bir sorguyla geliyor; kimin neyi göreceğine veritabanının yetki kuralları karar veriyor.
+                </p>
+                {others.length === 0 && (
+                  <p className="empty">
+                    {data.admin
+                      ? "Süper admin öğrencilerin öğrenme verisini görmez."
+                      : "Görmeye yetkili olduğunuz bir öğrenci denemesi yok. Öğrenci okulunuza izin vermemiş olabilir."}
+                  </p>
+                )}
+                <div className="grid">
+                  {others.map(([id, list]) => (
+                    <div key={id} className="card">
+                      <h3>{list[0].full_name ?? "Öğrenci"}</h3>
+                      {examList(list)}
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {data.members.length > 0 && (
+              <section className="card">
+                <h2>Okul üyeleri</h2>
+                <table>
+                  <tbody>
+                    {data.members.map((m, i) => (
+                      <tr key={i}><td>{m.full_name ?? "—"}</td><td>{ROLE[m.role] ?? m.role}</td><td className="muted">{m.tenant}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
+            )}
+
+            {data.admin && (
+              <section className="card">
+                <h2>Kiracılar</h2>
+                <table>
+                  <thead><tr><th>Ad</th><th>Tür</th><th className="n">Üye</th></tr></thead>
+                  <tbody>
+                    {data.tenants.map((t) => (
+                      <tr key={t.name}><td>{t.name}</td><td>{t.kind === "okul" ? "Okul" : "Kişisel alan"}</td><td className="n">{t.n}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
+            )}
+          </div>
+        </div>
+      </main>
+    </>
+  );
+}

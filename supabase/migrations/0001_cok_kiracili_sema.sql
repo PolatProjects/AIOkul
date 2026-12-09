@@ -9,7 +9,7 @@
 -- * Süper admin platformu yönetir; öğrenme verisini varsayılan olarak görmez.
 -- * Yetki kontrolü satır seviyesinde güvenlik (RLS) ile veritabanında yapılır.
 
-create extension if not exists pgcrypto;
+-- gen_random_uuid() PostgreSQL 13+ içinde yerleşik; ek eklenti gerekmez.
 
 -- ---------------------------------------------------------------------------
 -- Kimlik ve kiracılar
