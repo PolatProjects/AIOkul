@@ -175,8 +175,8 @@ export function CreateTestForm({ bank, paid, subjects, questions }: { bank: stri
       {!questions.length && <p className="empty">Onaylı soru yok. Önce soru ekleyin veya onaylayın.</p>}
       <div style={{ maxHeight: 280, overflow: "auto", border: "1px solid var(--line)", borderRadius: 10, padding: 8 }}>
         {questions.map((q) => (
-          <label key={q.id} className="row small" style={{ alignItems: "flex-start", marginBottom: 6 }}>
-            <input type="checkbox" name="q" value={q.id} style={{ width: "auto", marginTop: 4 }} />
+          <label key={q.id} className="check small">
+            <input type="checkbox" name="q" value={q.id} />
             <span>{q.label}</span>
           </label>
         ))}

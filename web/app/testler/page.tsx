@@ -125,7 +125,7 @@ export default async function Testler({ searchParams }: { searchParams: Promise<
             {d.catalog.map((t) => (
               <section key={t.id} className="card">
                 <div className="row between">
-                  <span className="tag">{t.exam} · {subjectName(t.subject_id)}</span>
+                  <span className="tag">{subjectName(t.subject_id) || t.exam}</span>
                   <span className="price">{t.price_kurus ? tl(t.price_kurus) : "Ücretsiz"}</span>
                 </div>
                 <h3 style={{ marginTop: 8 }}>{t.title}</h3>

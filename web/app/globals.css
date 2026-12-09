@@ -98,3 +98,8 @@ a.btn.p { background: var(--board); color: #fff; border-color: var(--board); }
 textarea.full { width: 100%; font: inherit; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
 .slots { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .qitem { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 10px; background: #fff; }
+label > select { display: block; width: 100%; margin-top: 4px; }
+label > input, label > textarea { margin-top: 4px; }
+.check { display: flex !important; gap: 8px; align-items: flex-start; flex-wrap: nowrap !important; margin-bottom: 6px; }
+.check input { width: auto !important; flex: none; margin-top: 3px; min-height: 0; }
+.check span { flex: 1; }
