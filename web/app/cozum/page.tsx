@@ -1,12 +1,13 @@
 import { Header } from "@/components/Header";
 import { aiPage } from "@/lib/ai-page";
-import { SUBJECTS } from "@/lib/curriculum";
+import { subjectsFor } from "@/lib/curriculum";
 import { Analyzer } from "./client";
 
 export const dynamic = "force-dynamic";
 
 export default async function Cozum() {
-  const { head, blocked } = await aiPage();
+  const { head, blocked, settings } = await aiPage();
+  const own = subjectsFor(settings.grade, settings.track);
   return (
     <>
       <Header head={head} active="/cozum" />
@@ -19,7 +20,7 @@ export default async function Cozum() {
           {blocked ? (
             <p className="note">{blocked}</p>
           ) : (
-            <Analyzer subjects={SUBJECTS.map((s) => ({ id: s.id, label: `${s.exam} ${s.name}` }))} />
+            <Analyzer subjects={own.map((s) => ({ id: s.id, label: `${s.exam} ${s.name}` }))} />
           )}
         </div>
       </main>

@@ -11,7 +11,7 @@ const STUDENT_NAV: [string, string][] = [
   ["/plan", "Haftalık plan"],
   ["/konular", "Konular"],
   ["/testler", "Testler"],
-  ["/ogretmen", "AI öğretmen"],
+  ["/ogretmen", "AI öğretmenlerim"],
   ["/cozum", "Çözümümü göster"],
   ["/ozel-ders", "Özel ders"],
   ["/ayarlar", "Ayarlar"],

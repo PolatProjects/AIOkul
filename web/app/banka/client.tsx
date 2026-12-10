@@ -4,7 +4,7 @@ import { useActionState, useState, useTransition } from "react";
 import { addQuestion, assignTest, createTest, deleteQuestion, setPublished, setQuestionStatus, suggestQuestions } from "../bank-actions";
 import type { FormState } from "../actions";
 
-type Subj = { id: string; label: string; topics: string[] };
+type Subj = { id: string; label: string; group: string; n: number; topics: string[] };
 
 function Msg({ s }: { s: FormState }) {
   if (s.error) return <p className="msg-err">{s.error}</p>;
@@ -12,16 +12,28 @@ function Msg({ s }: { s: FormState }) {
   return null;
 }
 
-function SubjectTopic({ subjects }: { subjects: Subj[] }) {
+function SubjectTopic({ subjects, onSubject }: { subjects: Subj[]; onSubject?: (s: Subj | undefined) => void }) {
   const [subject, setSubject] = useState(subjects[0]?.id);
+  const groups = [...new Set(subjects.map((s) => s.group))];
   const topics = subjects.find((s) => s.id === subject)?.topics ?? [];
   return (
     <div className="row">
       <label style={{ flex: 1 }}>
         Ders
-        <select name="ders" value={subject} onChange={(e) => setSubject(e.target.value)}>
-          {subjects.map((s) => (
-            <option key={s.id} value={s.id}>{s.label}</option>
+        <select
+          name="ders"
+          value={subject}
+          onChange={(e) => {
+            setSubject(e.target.value);
+            onSubject?.(subjects.find((s) => s.id === e.target.value));
+          }}
+        >
+          {groups.map((g) => (
+            <optgroup key={g} label={g}>
+              {subjects.filter((s) => s.group === g).map((s) => (
+                <option key={s.id} value={s.id}>{s.label}</option>
+              ))}
+            </optgroup>
           ))}
         </select>
       </label>
@@ -52,22 +64,23 @@ function Difficulty() {
 
 export function AddQuestionForm({ bank, subjects }: { bank: string; subjects: Subj[] }) {
   const [state, action, pending] = useActionState(addQuestion, {});
+  const [n, setN] = useState(subjects[0]?.n ?? 5);
   return (
     <form action={action} key={state.ok}>
       <input type="hidden" name="bank" value={bank} />
-      <SubjectTopic subjects={subjects} />
+      <SubjectTopic subjects={subjects} onSubject={(s) => setN(s?.n ?? 5)} />
       <label>
         Soru
         <textarea className="full" name="soru" rows={4} required />
       </label>
-      {[0, 1, 2, 3, 4].map((i) => (
+      {Array.from({ length: n }, (_, i) => i).map((i) => (
         <label key={i} className="row" style={{ alignItems: "center" }}>
           <input type="radio" name="cevap" value={i} required style={{ width: "auto" }} title="Doğru şık" />
           <b style={{ width: 18 }}>{"ABCDE"[i]}</b>
           <input name={`sik${i}`} required />
         </label>
       ))}
-      <p className="muted small">Doğru şıkkın solundaki yuvarlağı işaretleyin.</p>
+      <p className="muted small">Doğru şıkkın solundaki yuvarlağı işaretleyin. Şık sayısı sınıfa göre: ilkokul 3, ortaokul 4 (LGS), lise 5 (YKS).</p>
       <label>
         Çözüm / açıklama
         <textarea className="full" name="aciklama" rows={3} />

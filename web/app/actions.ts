@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { asUser } from "@/lib/db";
 import { COOKIE, requireUser } from "@/lib/session";
+import { EXAM_SECTIONS } from "@/lib/curriculum";
 
 export async function login(formData: FormData) {
   const id = String(formData.get("id") ?? "");
@@ -23,12 +24,6 @@ export async function logout() {
   redirect("/");
 }
 
-const TYT = [
-  ["Türkçe", 40, "tr"],
-  ["Sosyal Bilimler", 20, "so"],
-  ["Temel Matematik", 40, "ma"],
-  ["Fen Bilimleri", 20, "fe"],
-] as const;
 
 export type FormState = { error?: string; ok?: string };
 
@@ -37,7 +32,9 @@ export async function addExam(_prev: FormState, formData: FormData): Promise<For
   const name = String(formData.get("name") ?? "").trim().slice(0, 80);
   const takenOn = String(formData.get("taken_on") ?? "");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(takenOn)) return { error: "Tarih seçin." };
-  const sections = TYT.map(([label, q, key]) => ({
+  const kind = String(formData.get("kind")) === "LGS" ? "LGS" : "TYT";
+  const { sections: defs, wrongPer } = EXAM_SECTIONS[kind];
+  const sections = defs.map(([label, q, key]) => ({
     label,
     q,
     c: Math.max(0, Math.floor(Number(formData.get(`${key}_d`) || 0))),
@@ -49,13 +46,13 @@ export async function addExam(_prev: FormState, formData: FormData): Promise<For
   try {
     await asUser(uid, async (tx) => {
       const r = await tx.query<{ id: string }>(
-        "insert into public.exams (student_id, kind, taken_on, name) values ($1, 'TYT', $2, $3) returning id",
-        [uid, takenOn, name],
+        "insert into public.exams (student_id, kind, taken_on, name) values ($1, $2, $3, $4) returning id",
+        [uid, kind, takenOn, name],
       );
       for (const s of sections) {
         await tx.query(
-          "insert into public.exam_sections (exam_id, name, questions, correct, wrong) values ($1, $2, $3, $4, $5)",
-          [r.rows[0].id, s.label, s.q, s.c, s.w],
+          "insert into public.exam_sections (exam_id, name, questions, correct, wrong, wrong_per) values ($1, $2, $3, $4, $5, $6)",
+          [r.rows[0].id, s.label, s.q, s.c, s.w, wrongPer],
         );
       }
     });

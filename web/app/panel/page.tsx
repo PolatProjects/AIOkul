@@ -2,6 +2,8 @@ import { asUser } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { setAiConsent, setConsent } from "../actions";
 import { Header } from "@/components/Header";
+import { examKindFor } from "@/lib/curriculum";
+import { loadSettings } from "@/lib/student";
 import { ExamForm, GuardianCodeForm, InviteButton, JoinForm } from "./forms";
 import { headerInfo } from "@/lib/context";
 
@@ -28,7 +30,7 @@ const ERR: Record<string, string> = {
   okuma: "Okuma / dikkat", islem: "İşlem", kavram: "Kavram", strateji: "Strateji", zaman: "Zaman", kontrol: "Kontrol etmeme",
 };
 
-type Exam = { id: string; student_id: string; full_name: string | null; taken_on: string; name: string; net: string; sections: { n: string; net: number }[] };
+type Exam = { id: string; student_id: string; kind: string; full_name: string | null; taken_on: string; name: string; net: string; sections: { n: string; net: number }[] };
 
 function localToday() {
   const d = new Date();
@@ -50,8 +52,8 @@ export default async function Panel() {
     ).rows;
     const exams = (
       await tx.query<Exam>(
-        `select e.id, e.student_id, p.full_name, e.taken_on::text, e.name, sum(s.net)::text as net,
-                json_agg(json_build_object('n', s.name, 'net', s.net) order by array_position(array['Türkçe','Sosyal Bilimler','Temel Matematik','Fen Bilimleri'], s.name), s.name) as sections
+        `select e.id, e.student_id, e.kind, p.full_name, e.taken_on::text, e.name, sum(s.net)::text as net,
+                json_agg(json_build_object('n', s.name, 'net', s.net) order by array_position(array['Türkçe','Sosyal Bilimler','Temel Matematik','Matematik','Fen Bilimleri','İnkılap Tarihi','Din Kültürü','İngilizce'], s.name), s.name) as sections
          from public.exams e
          left join public.profiles p on p.id = e.student_id
          join public.exam_sections s on s.exam_id = e.id
@@ -112,10 +114,12 @@ export default async function Panel() {
         [uid],
       )
     ).rows;
-    return { me, admin, roles, exams, consents, errors, members, tenants, children, head, invite, guardians, attempts };
+    const grade = (await loadSettings(tx, uid)).grade;
+    return { grade, me, admin, roles, exams, consents, errors, members, tenants, children, head, invite, guardians, attempts };
   });
 
   const isStudent = data.roles.some((r) => r.role === "ogrenci");
+  const examKind = examKindFor(data.grade);
   const schools = data.roles.filter((r) => r.role === "ogrenci" && r.kind === "okul");
   const byStudent = new Map<string, Exam[]>();
   for (const e of data.exams) byStudent.set(e.student_id, [...(byStudent.get(e.student_id) ?? []), e]);
@@ -127,13 +131,13 @@ export default async function Panel() {
     <>
       <table>
         <thead>
-          <tr><th>Tarih</th><th>Deneme</th><th className="n">TYT net</th></tr>
+          <tr><th>Tarih</th><th>Deneme</th><th className="n">Net</th></tr>
         </thead>
         <tbody>
           {list.map((e) => (
             <tr key={e.id}>
               <td>{fmtDate(e.taken_on)}</td>
-              <td>{e.name || "Deneme"}<div className="muted">{e.sections.map((s) => `${s.n} ${Number(s.net).toFixed(2)}`).join(" · ")}</div></td>
+              <td><span className="tag">{e.kind}</span>{e.name || "Deneme"}<div className="muted">{e.sections.map((s) => `${s.n} ${Number(s.net).toFixed(2)}`).join(" · ")}</div></td>
               <td className="n"><b>{Number(e.net).toFixed(2)}</b></td>
             </tr>
           ))}
@@ -143,7 +147,7 @@ export default async function Panel() {
         {list.map((e) => (
           <div className="bar" key={e.id}>
             <span className="muted">{fmtDate(e.taken_on)}</span>
-            <i style={{ width: `${(Number(e.net) / 120) * 100}%` }} />
+            <i style={{ width: `${(Number(e.net) / (e.kind === "LGS" ? 90 : 120)) * 100}%` }} />
             <span className="n">{Number(e.net).toFixed(1)}</span>
           </div>
         ))}
@@ -166,7 +170,11 @@ export default async function Panel() {
             {isStudent && (
               <section className="card">
                 <h2>Yeni deneme</h2>
-                <ExamForm today={localToday()} />
+                {examKind ? (
+                  <ExamForm today={localToday()} kind={examKind} />
+                ) : (
+                  <p className="empty">Deneme takibi 8. sınıftan (LGS) itibaren açılır. Sınıfını Ayarlar sayfasından değiştirebilirsin.</p>
+                )}
               </section>
             )}
             {isStudent && (

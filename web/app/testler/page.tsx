@@ -4,7 +4,8 @@ import { Header } from "@/components/Header";
 import { asUser } from "@/lib/db";
 import { headerInfo } from "@/lib/context";
 import { requireUser } from "@/lib/session";
-import { SUBJECTS } from "@/lib/curriculum";
+import { EXAM_LABEL, SUBJECTS, subjectsFor } from "@/lib/curriculum";
+import { loadSettings } from "@/lib/student";
 import { tl } from "@/lib/money";
 import { BuyButton, MiniTestForm, StartButton } from "./client";
 
@@ -47,10 +48,15 @@ export default async function Testler({ searchParams }: { searchParams: Promise<
     const mine = (
       await tx.query<T>(`select ${TEST_COLS} from public.tests t where t.kind = 'mini' and t.owner_id = $1 order by t.created_at desc limit 20`, [uid])
     ).rows;
-    const track = (await tx.query<{ track: string }>("select track from public.student_settings where student_id = $1", [uid])).rows[0]?.track ?? "SAY";
-    return { school, catalog, mine, track };
+    const settings = await loadSettings(tx, uid);
+    return { school, catalog, mine, settings };
   });
-  const subjects = SUBJECTS.filter((s) => s.exam === "TYT" || !s.tracks || s.tracks.includes(d.track as never)).map((s) => ({
+  // Markette yalnızca öğrencinin sınıfına uygun testler görünür.
+  const g = d.settings.grade;
+  const own = new Set(SUBJECTS.filter((s) => s.grades.includes(g)).map((s) => s.id));
+  const exams = g >= 9 ? ["TYT", "AYT", "YDT"] : g === 8 ? ["LGS"] : ["OKUL"];
+  const catalog = d.catalog.filter((t) => (t.subject_id ? own.has(t.subject_id) : exams.includes(t.exam)));
+  const subjects = subjectsFor(d.settings.grade, d.settings.track).map((s) => ({
     id: s.id, label: `${s.exam} ${s.name}`, topics: s.topics,
   }));
   const subjectName = (id: string | null) => {
@@ -81,7 +87,7 @@ export default async function Testler({ searchParams }: { searchParams: Promise<
             <section className="card">
               <h3>AI ile mini test</h3>
               <p className="muted small">
-                AI soruları seçtiğin konudan, MEB programı ve ÖSYM kapsamına göre yazar. Sonra ikinci bir AI her soruyu cevabı
+                AI soruları seçtiğin konudan, sınıfının MEB programına (8. sınıfta LGS, lisede YKS kapsamına) göre yazar. Sonra ikinci bir AI her soruyu cevabı
                 görmeden kendisi çözer; cevabı tutmayan, birden çok doğrusu olan veya müfredat dışı soru atılır. Bu 1-2 dakika sürebilir.
               </p>
               <MiniTestForm subjects={subjects} defSubject={sp.ders} defTopic={sp.konu} />
@@ -122,10 +128,10 @@ export default async function Testler({ searchParams }: { searchParams: Promise<
             Ödeme şimdilik demo: satın alma kaydedilir, kartınızdan para çekilmez.
           </p>
           <div className="grid">
-            {d.catalog.map((t) => (
+            {catalog.map((t) => (
               <section key={t.id} className="card">
                 <div className="row between">
-                  <span className="tag">{subjectName(t.subject_id) || t.exam}</span>
+                  <span className="tag">{subjectName(t.subject_id) || EXAM_LABEL[t.exam] || t.exam}</span>
                   <span className="price">{t.price_kurus ? tl(t.price_kurus) : "Ücretsiz"}</span>
                 </div>
                 <h3 style={{ marginTop: 8 }}>{t.title}</h3>
@@ -134,7 +140,7 @@ export default async function Testler({ searchParams }: { searchParams: Promise<
                 {t.price_kurus > 0 && !t.owned ? <BuyButton id={t.id} price={tl(t.price_kurus)} /> : action(t)}
               </section>
             ))}
-            {!d.catalog.length && <p className="empty">Markette henüz test yok.</p>}
+            {!catalog.length && <p className="empty">Markette henüz test yok.</p>}
           </div>
         </div>
       </main>

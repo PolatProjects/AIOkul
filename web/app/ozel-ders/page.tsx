@@ -4,6 +4,7 @@ import { asUser } from "@/lib/db";
 import { headerInfo } from "@/lib/context";
 import { requireUser } from "@/lib/session";
 import { SUBJECTS } from "@/lib/curriculum";
+import { loadSettings } from "@/lib/student";
 import { dt, tl } from "@/lib/money";
 import { SlotButton } from "./client";
 
@@ -33,8 +34,12 @@ export default async function OzelDers() {
         [uid],
       )
     ).rows;
-    return { teachers, slots };
+    return { teachers, slots, grade: (await loadSettings(tx, uid)).grade };
   });
+  // Öğrencinin sınıfının derslerini veren öğretmenler önce gelir.
+  const ownIds = new Set(SUBJECTS.filter((s) => s.grades.includes(d.grade)).map((s) => s.id));
+  const fit = (t: Teacher) => t.subjects.filter((s) => ownIds.has(s)).length;
+  d.teachers.sort((a, b) => Number(fit(b) > 0) - Number(fit(a) > 0));
   const sname = (id: string) => {
     const s = SUBJECTS.find((x) => x.id === id);
     return s ? `${s.exam} ${s.name}` : id;

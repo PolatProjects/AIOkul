@@ -2,7 +2,9 @@
 // Sohbet veritabanına yazılmaz; geçmiş tarayıcıda tutulur ve her istekte gönderilir.
 import { asUser } from "@/lib/db";
 import { currentUserId } from "@/lib/session";
-import { FALLBACK, GATE_TEXT, MODEL, TEACHER_PROMPT, aiGate, friendlyError, recordUsage, studentContext } from "@/lib/ai";
+import { BASE_PROMPT, FALLBACK, GATE_TEXT, MODEL, aiGate, friendlyError, recordUsage, studentContext, teacherPrompt, type TeacherKey } from "@/lib/ai";
+import { areasFor } from "@/lib/curriculum";
+import { loadSettings } from "@/lib/student";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +16,7 @@ export async function POST(req: Request) {
   const uid = await currentUserId();
   if (!uid) return new Response("Giriş yapın.", { status: 401 });
 
-  const body = (await req.json().catch(() => null)) as { messages?: Msg[] } | null;
+  const body = (await req.json().catch(() => null)) as { teacher?: string; messages?: Msg[] } | null;
   const messages = (body?.messages ?? [])
     .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
     .slice(-MAX_TURNS)
@@ -22,11 +24,16 @@ export async function POST(req: Request) {
   while (messages.length && messages[0].role !== "user") messages.shift();
   if (!messages.length || messages.at(-1)!.role !== "user") return new Response("Mesaj boş.", { status: 400 });
 
-  const { gate, ctx, context } = await asUser(uid, async (tx) => {
+  const { gate, ctx, context, settings } = await asUser(uid, async (tx) => {
     const g = await aiGate(tx, uid);
-    return { ...g, context: g.gate === "ok" ? await studentContext(tx, uid) : "" };
+    return { ...g, settings: await loadSettings(tx, uid), context: g.gate === "ok" ? await studentContext(tx, uid) : "" };
   });
   if (gate !== "ok" || !ctx) return new Response(GATE_TEXT[gate as Exclude<typeof gate, "ok">], { status: 403 });
+
+  // Öğrenci yalnızca kendi sınıfının ders öğretmenleriyle ve çalışma koçuyla konuşur.
+  const keys: TeacherKey[] = [...areasFor(settings.grade, settings.track), "koc"];
+  const teacher = keys.find((k) => k === body?.teacher);
+  if (!teacher) return new Response("Öğretmen seçin.", { status: 400 });
 
   const enc = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
@@ -41,7 +48,8 @@ export async function POST(req: Request) {
           thinking: { type: "adaptive" },
           output_config: { effort: "medium" },
           system: [
-            { type: "text", text: TEACHER_PROMPT, cache_control: { type: "ephemeral" } },
+            { type: "text", text: BASE_PROMPT },
+            { type: "text", text: teacherPrompt(teacher, settings.grade, keys), cache_control: { type: "ephemeral" } },
             { type: "text", text: `Öğrenci hakkında bildiklerin:\n${context}` },
           ],
           messages,

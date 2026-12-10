@@ -2,9 +2,10 @@
 // veritabanına yalnızca yapılandırılmış sonuç (adımlar, hata türleri) yazılır.
 import { asUser } from "@/lib/db";
 import { currentUserId } from "@/lib/session";
-import { SUBJECTS } from "@/lib/curriculum";
+import { SUBJECTS, subjectsFor } from "@/lib/curriculum";
+import { loadSettings } from "@/lib/student";
 import {
-  ANALYSIS_PROMPT, ANALYSIS_SCHEMA, ERROR_TYPES, FALLBACK, GATE_TEXT, MODEL,
+  analysisPrompt, analysisSchema, ERROR_TYPES, FALLBACK, GATE_TEXT, MODEL,
   aiGate, friendlyError, recordUsage, type Analysis,
 } from "@/lib/ai";
 
@@ -29,11 +30,14 @@ export async function POST(req: Request) {
   }
   if (file.size > MAX_BYTES) return json({ error: "Fotoğraf 4 MB'tan küçük olmalı." }, 400);
 
-  const { gate, ctx } = await asUser(uid, (tx) => aiGate(tx, uid));
+  const { gate, ctx, settings } = await asUser(uid, async (tx) => ({ ...(await aiGate(tx, uid)), settings: await loadSettings(tx, uid) }));
   if (gate !== "ok" || !ctx) return json({ error: GATE_TEXT[gate as Exclude<typeof gate, "ok">] }, 403);
 
   const data = Buffer.from(await file.arrayBuffer()).toString("base64");
   const hint = SUBJECTS.find((s) => s.id === subjectHint);
+  // Sınıfın dersleri önce gelir; öğrenci başka sınıfın sorusunu da gönderebilir.
+  const own = subjectsFor(settings.grade, settings.track);
+  const ids = [...new Set([...own.map((s) => s.id), ...SUBJECTS.map((s) => s.id)])];
   const text = [
     hint ? `Öğrencinin seçtiği ders: ${hint.exam} ${hint.name} (${hint.id}).` : "Ders seçilmedi, fotoğraftan anla.",
     note ? `Öğrencinin notu: ${note}` : "",
@@ -46,8 +50,8 @@ export async function POST(req: Request) {
       model: MODEL,
       max_tokens: 8000,
       thinking: { type: "adaptive" },
-      output_config: { effort: "high", format: { type: "json_schema", schema: ANALYSIS_SCHEMA } },
-      system: ANALYSIS_PROMPT,
+      output_config: { effort: "high", format: { type: "json_schema", schema: analysisSchema(ids) } },
+      system: analysisPrompt(settings.grade),
       messages: [
         {
           role: "user",

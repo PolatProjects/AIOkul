@@ -1,16 +1,17 @@
 import type { Transaction } from "@electric-sql/pglite";
-import type { Status, Track } from "./curriculum";
+import { examKindFor, type Status, type Track } from "./curriculum";
 import { makePlan, thisWeek, type Settings } from "./plan";
 
 export type FullSettings = Settings & { target: string; exam_date: string };
 
 export async function loadSettings(tx: Transaction, uid: string): Promise<FullSettings> {
-  const r = await tx.query<{ track: Track; target: string; hours_weekday: string; hours_weekend: string; exam_date: string }>(
-    "select track, target, hours_weekday::text, hours_weekend::text, exam_date::text from public.student_settings where student_id = $1",
+  const r = await tx.query<{ grade: number; track: Track; target: string; hours_weekday: string; hours_weekend: string; exam_date: string }>(
+    "select grade, track, target, hours_weekday::text, hours_weekend::text, exam_date::text from public.student_settings where student_id = $1",
     [uid],
   );
   const s = r.rows[0];
   return {
+    grade: s?.grade ?? 11,
     track: s?.track ?? "SAY",
     target: s?.target ?? "",
     hours_weekday: Number(s?.hours_weekday ?? 3),
@@ -27,12 +28,12 @@ export async function loadStatus(tx: Transaction, uid: string) {
   return new Map(r.rows.map((x) => [`${x.subject_id}|${x.topic}`, x.status]));
 }
 
-async function lastSections(tx: Transaction, uid: string) {
+async function lastSections(tx: Transaction, uid: string, kind: string) {
   const r = await tx.query<{ name: string; questions: number; net: string }>(
     `select s.name, s.questions, s.net::text from public.exam_sections s
-     where s.exam_id = (select id from public.exams where student_id = $1 and kind = 'TYT'
+     where s.exam_id = (select id from public.exams where student_id = $1 and kind = $2
                         order by taken_on desc, created_at desc limit 1)`,
-    [uid],
+    [uid, kind],
   );
   return r.rows.map((x) => ({ name: x.name, questions: x.questions, net: Number(x.net) }));
 }
@@ -55,7 +56,9 @@ export async function ensurePlan(tx: Transaction, uid: string, regenerate = fals
         )
       ).rows[0];
     }
-    const items = makePlan(await loadSettings(tx, uid), await loadStatus(tx, uid), await lastSections(tx, uid), weekIndex);
+    const settings = await loadSettings(tx, uid);
+    const kind = examKindFor(settings.grade) ?? "TYT";
+    const items = makePlan(settings, await loadStatus(tx, uid), await lastSections(tx, uid, kind), weekIndex);
     for (const [i, it] of items.entries()) {
       await tx.query(
         "insert into public.plan_items (plan_id, day, position, label, subject_id, topic) values ($1, $2, $3, $4, $5, $6)",

@@ -4,7 +4,7 @@ import { Header } from "@/components/Header";
 import { asUser } from "@/lib/db";
 import { headerInfo } from "@/lib/context";
 import { requireUser } from "@/lib/session";
-import { SUBJECTS } from "@/lib/curriculum";
+import { EXAM_LABEL, SUBJECTS, choiceCount } from "@/lib/curriculum";
 import { tl } from "@/lib/money";
 import { AddQuestionForm, AssignForm, CreateTestForm, PublishButton, QuestionActions, SuggestForm } from "./client";
 
@@ -70,7 +70,14 @@ export default async function Banka({ searchParams }: { searchParams: Promise<{ 
     return { qs, tests, classes };
   });
 
-  const subjects = SUBJECTS.map((s) => ({ id: s.id, label: `${s.exam} ${s.name}`, topics: s.topics }));
+  // Lise (YKS) dersleri önce, sonra sınıflar büyükten küçüğe.
+  const order = (s: (typeof SUBJECTS)[number]) => (s.grades[0] >= 9 ? 100 : s.grades[0]);
+  const subjects = [...SUBJECTS]
+    .sort((a, b) => order(b) - order(a))
+    .map((s) => ({
+      id: s.id, label: `${s.exam} ${s.name}`, topics: s.topics, n: choiceCount(s.id),
+      group: s.grades[0] >= 9 ? "Lise (YKS)" : `${s.grades[0]}. sınıf${s.grades[0] === 8 ? " (LGS)" : ""}`,
+    }));
   const sname = (id: string) => {
     const s = SUBJECTS.find((x) => x.id === id);
     return s ? `${s.exam} ${s.name}` : id;
@@ -155,7 +162,7 @@ export default async function Banka({ searchParams }: { searchParams: Promise<{ 
           {tab === "ai" && (
             <section className="card" style={{ maxWidth: 760 }}>
               <p className="muted small">
-                AI soruları konunun MEB programı ve ÖSYM kapsamı içinde yazar. İkinci bir AI her soruyu cevap anahtarını görmeden çözer;
+                AI soruları konunun sınıf seviyesine ve MEB programına (8. sınıfta LGS, lisede ÖSYM YKS kapsamına) göre yazar. İkinci bir AI her soruyu cevap anahtarını görmeden çözer;
                 cevabı tutmayan, birden fazla doğrusu olan, müfredat dışı veya seviyesi uymayan sorular atılır. Kalanlar “Onay bekliyor”
                 olarak bankaya düşer; bir öğretmen veya editör okuyup onaylamadan teste giremez.
               </p>
@@ -175,7 +182,7 @@ export default async function Banka({ searchParams }: { searchParams: Promise<{ 
                       <span className={t.published ? "badge-ok" : "badge-warn"}>{t.published ? "Yayında" : "Taslak"}</span>
                     </div>
                     <p className="muted small" style={{ margin: "4px 0" }}>
-                      {t.exam} · {t.n} soru · {t.duration_min} dk
+                      {EXAM_LABEL[t.exam] ?? t.exam} · {t.n} soru · {t.duration_min} dk
                       {bank.kind !== "okul" && <> · {t.price_kurus ? tl(t.price_kurus) : "ücretsiz"} · {t.sold} satış · kazanç {tl(t.earned)}</>}
                       {t.classes && <> · atandığı şubeler: {t.classes}</>}
                     </p>

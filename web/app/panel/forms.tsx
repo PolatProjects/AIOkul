@@ -1,14 +1,9 @@
 "use client";
 
 import { useActionState } from "react";
+import { EXAM_SECTIONS, type ExamKind } from "@/lib/curriculum";
 import { acceptGuardianInvite, addExam, createGuardianInvite, joinSchool, type FormState } from "../actions";
 
-const SECTIONS = [
-  ["Türkçe", 40, "tr"],
-  ["Sosyal Bilimler", 20, "so"],
-  ["Temel Matematik", 40, "ma"],
-  ["Fen Bilimleri", 20, "fe"],
-] as const;
 
 function Msg({ s }: { s: FormState }) {
   if (s.error) return <p className="msg-err">{s.error}</p>;
@@ -16,10 +11,12 @@ function Msg({ s }: { s: FormState }) {
   return null;
 }
 
-export function ExamForm({ today }: { today: string }) {
+export function ExamForm({ today, kind }: { today: string; kind: ExamKind }) {
   const [state, action, pending] = useActionState(addExam, {});
+  const { sections, wrongPer } = EXAM_SECTIONS[kind];
   return (
     <form action={action}>
+      <input type="hidden" name="kind" value={kind} />
       <div className="row" style={{ marginBottom: 10 }}>
         <label style={{ flex: 2 }}>
           Ad
@@ -31,11 +28,11 @@ export function ExamForm({ today }: { today: string }) {
         </label>
       </div>
       <div className="netin muted">
-        <span>TYT dersi</span>
+        <span>{kind} dersi</span>
         <span>Doğru</span>
         <span>Yanlış</span>
       </div>
-      {SECTIONS.map(([n, q, k]) => (
+      {sections.map(([n, q, k]) => (
         <div className="netin" key={k}>
           <span>
             {n} <span className="muted">({q})</span>
@@ -44,6 +41,7 @@ export function ExamForm({ today }: { today: string }) {
           <input name={`${k}_y`} type="number" min={0} max={q} inputMode="numeric" aria-label={`${n} yanlış`} />
         </div>
       ))}
+      <p className="muted small">Net = doğru − yanlış / {wrongPer}</p>
       <button className="p" disabled={pending}>
         {pending ? "Kaydediliyor…" : "Denemeyi kaydet"}
       </button>

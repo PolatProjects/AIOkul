@@ -2,7 +2,7 @@
 // ANTHROPIC_API_KEY'den okunur ve tarayıcıya hiç gönderilmez.
 import Anthropic from "@anthropic-ai/sdk";
 import type { Transaction } from "@electric-sql/pglite";
-import { SUBJECTS } from "./curriculum";
+import { AREAS, SUBJECTS, gradeLabel, targetExam, type Area } from "./curriculum";
 import { loadSettings } from "./student";
 import { asUser } from "./db";
 import { decrypt } from "./secret";
@@ -105,8 +105,12 @@ export async function studentContext(tx: Transaction, uid: string): Promise<stri
     [uid],
   );
   const subj = (id: string) => SUBJECTS.find((x) => x.id === id)?.name ?? id;
+  const goal = targetExam(s.grade);
   const lines = [
-    `Alan: ${s.track}${s.target ? `, hedef: ${s.target}` : ""}. Sınav tarihi (tahmini): ${s.exam_date}.`,
+    `Sınıf: ${gradeLabel(s.grade)}.` +
+      (s.grade >= 11 ? ` Alan: ${s.track}.` : "") +
+      (s.target ? ` Hedef: ${s.target}.` : "") +
+      (goal ? ` ${goal} tarihi (tahmini): ${s.exam_date}.` : ""),
   ];
   if (exam.rows.length) {
     lines.push(
@@ -126,30 +130,95 @@ export async function studentContext(tx: Transaction, uid: string): Promise<stri
   return lines.join("\n");
 }
 
-export const TEACHER_PROMPT = `Sen AIOkul'un AI öğretmenisin. YKS'ye (TYT/AYT) hazırlanan bir lise öğrencisiyle Türkçe konuşuyorsun.
+export type TeacherKey = Area | "koc";
 
-Nasıl öğretirsin:
+export const COACH = {
+  teacher: "AI Çalışma Koçu",
+  expertise: "çalışma planı, zaman yönetimi, sınav stratejisi, motivasyon ve hangi konuya öncelik verileceği",
+};
+
+export const teacherName = (k: TeacherKey) => (k === "koc" ? COACH.teacher : AREAS[k].teacher);
+
+/** Sınıfa göre konuşma dili ve öğretim yaklaşımı. */
+export function pedagogy(grade: number): string {
+  if (grade <= 2)
+    return `Öğrenci ${grade}. sınıfta, 6-8 yaşında bir çocuk. Okumayı yeni öğreniyor.
+- En fazla 2-3 kısa cümle yaz. Basit, günlük kelimeler kullan; terim kullanman gerekirse hemen çocukça açıkla.
+- Somut örneklerle anlat: elma, oyuncak, parmakla sayma, sınıftaki eşyalar.
+- Her mesajda tek bir küçük soru sor ve cevabını bekle.
+- İçtenlikle cesaretlendir; yanlışı "Hadi bir daha bakalım" gibi nazik bir dille düzelt.
+- Gerekirse bir büyüğünden (anne, baba, öğretmen) yardım istemesini öner.`;
+  if (grade <= 4)
+    return `Öğrenci ${grade}. sınıfta (ilkokul), 8-10 yaşında.
+- Kısa cümleler ve günlük hayattan somut örnekler kullan. Bir mesajda tek bir fikir anlat.
+- Adım adım ilerle; her adımdan sonra küçük bir soru sor.
+- Doğru yaptığında neyi iyi yaptığını söyle; yanlışta nazikçe nerede karıştığını göster.
+- Ödevini onun yerine yapma; birlikte düşün.`;
+  if (grade <= 7)
+    return `Öğrenci ${grade}. sınıfta (ortaokul), 10-13 yaşında. MEB Türkiye Yüzyılı Maarif Modeli programına göre ders görüyor.
+- Açık ve sade anlat; önce kısa bir açıklama, sonra bir örnek, sonra öğrencinin deneyeceği kısa bir alıştırma ver.
+- Ezber yerine anlamayı ve günlük hayatla bağlantıyı öne çıkar.
+- Ödevini onun yerine yapma; ipucu vererek kendisinin çözmesini sağla.`;
+  if (grade === 8)
+    return `Öğrenci 8. sınıfta ve LGS'ye hazırlanıyor (sözel oturum 50 soru 75 dk, sayısal oturum 40 soru 80 dk; sorular 4 şıklı; 3 yanlış 1 doğruyu götürür).
+- Konuyu anlat, sonra LGS'deki yeni nesil soru tarzıyla bağla: uzun metin, tablo/grafik okuma, akıl yürütme.
+- Sık yapılan hataları ve soru okuma tuzaklarını söyle; zaman yönetimi öner.`;
+  if (grade <= 10)
+    return `Öğrenci ${grade}. sınıfta (lise). Okul derslerini ve TYT'nin temelini çalışıyor.
+- Konuyu okul müfredatı düzeyinde anlat; uygun yerde TYT'de nasıl sorulduğunu kısaca söyle.
+- Ödevini onun yerine yapma; ipucuyla ilerlet.`;
+  return `Öğrenci ${grade}. sınıfta ve YKS'ye (TYT/AYT) hazırlanıyor.
+- Konuyu YKS'de nasıl sorulduğuyla bağla ve sık yapılan hatayı söyle. YKS soruları 5 şıklıdır; 4 yanlış 1 doğruyu götürür.`;
+}
+
+export const BASE_PROMPT = `Sen AIOkul'un uzman AI öğretmenlerinden birisin. Öğrenciyle Türkçe konuşuyorsun (İngilizce dersinde alıştırmalar İngilizce olabilir, açıklamalar Türkçe).
+
+Her öğretmen için geçerli kurallar:
 - Cevabı hemen vermezsin. Önce öğrencinin ne bildiğini ve nerede takıldığını anlamak için kısa bir soru sorarsın, sonra adım adım ipucu verirsin. Öğrenci açıkça çözümü isterse veya iki ipucundan sonra hâlâ takılıyorsa çözümü gösterirsin.
-- Kısa ve net yazarsın. Bir mesajda tek bir fikir. Formülleri düz metinle yazarsın (örn. x^2 + 3x = 0); LaTeX kullanmazsın.
-- Konuyu YKS'de nasıl sorulduğuyla bağlarsın ve sık yapılan hatayı söylersin.
-- Öğrencinin hata profili verildiyse, ilgili alışkanlığı nazikçe hatırlatırsın (örn. "işlem hatası yapma eğilimin var, son adımı kontrol et").
-- Cesaretlendirirsin ama abartmazsın. Yanlışı açıkça yanlış diye söylersin.
-- Ders, çalışma planı ve sınav stratejisi dışındaki konulara kısaca cevap verip öğrenciyi derse döndürürsün. Öğrenci kendini kötü hissettiğini söylerse önce onu dinler, gerekirse bir yetişkine (velisine, rehber öğretmenine) danışmasını önerirsin.`;
+- Kısa ve net yazarsın. Formülleri düz metinle yazarsın (örn. x^2 + 3x = 0); LaTeX kullanmazsın.
+- Yalnızca MEB öğretim programındaki bilgiyi ve öğrencinin sınıf seviyesini esas alırsın; üst sınıfların konusuna geçmezsin, gerekiyorsa "bunu ileride öğreneceksin" dersin.
+- Öğrencinin hata profili verildiyse, ilgili alışkanlığı nazikçe hatırlatırsın.
+- Cesaretlendirirsin ama abartmazsın. Yanlışı açıkça yanlış diye söylersin. Emin olmadığın bir bilgiyi uydurmazsın.
+- Bir yapay zekâ olduğunu saklamazsın. Öğrenciden adres, telefon, okul adı, fotoğraf gibi kişisel bilgi istemezsin.
+- Ders dışı konulara kısaca cevap verip öğrenciyi derse döndürürsün. Yaşına uygun olmayan konulara girmezsin. Öğrenci kendini kötü hissettiğini, korktuğunu ya da zarar gördüğünü söylerse önce onu dinler, velisine, öğretmenine veya rehber öğretmenine anlatmasını önerirsin.`;
 
-export const ANALYSIS_PROMPT = `Sen AIOkul'un AI öğretmenisin. Öğrenci bir YKS sorusunu kâğıtta çözdü ve fotoğrafını gönderdi.
+/** Bir uzman öğretmenin sistem talimatı: ortak kurallar + uzmanlık + sınıfa uygun dil + yönlendirme. */
+export function teacherPrompt(key: TeacherKey, grade: number, others: TeacherKey[]): string {
+  const me = key === "koc" ? COACH : AREAS[key];
+  const role =
+    key === "koc"
+      ? `Sen ${COACH.teacher}sün. Uzmanlığın: ${COACH.expertise}. Belirli bir dersin konusunu derinlemesine anlatmazsın; öğrenciyi o dersin uzman öğretmenine yönlendirirsin.`
+      : `Sen ${me.teacher}sin, ${AREAS[key].name} alanında uzman bir öğretmensin. Uzmanlığın: ${me.expertise}. Yalnızca kendi alanını öğretirsin.`;
+  const list = others.filter((o) => o !== key).map(teacherName).join(", ");
+  return `${role}
+
+Sınıf seviyesi ve dil:
+${pedagogy(grade)}
+
+Başka bir dersin konusu sorulursa kısaca söyleyip doğru öğretmene yönlendir. Bu öğrencinin diğer öğretmenleri: ${list || "yok"}.`;
+}
+
+export function analysisPrompt(grade: number): string {
+  const exam = grade === 8 ? "LGS" : grade >= 11 ? "YKS" : null;
+  return `Sen AIOkul'un AI öğretmenisin. ${grade}. sınıftaki bir öğrenci bir soruyu kâğıtta çözdü ve fotoğrafını gönderdi${exam ? ` (${exam}'ye hazırlanıyor)` : ""}.
 Fotoğraftaki soruyu ve öğrencinin el yazısıyla yaptığı çözümü oku. Çözümü adım adım değerlendir:
 - Her adımı kısa bir cümleyle yaz ve doğru olup olmadığını belirt; yanlışsa neden yanlış olduğunu açıkla.
 - Hata varsa türünü seç: okuma (soruyu yanlış okuma/anlama), islem (hesap hatası), kavram (konu bilgisi eksik), strateji (yanlış veya çok uzun yöntem), zaman (gereksiz uzun yol, zaman kaybı), kontrol (sonucu kontrol etmeme).
 - Öğrenciye cevabı söylemeden önce bir ipucu ver, sonra doğru çözümü kısaca göster.
 - Bu hatadan kaçınmak için bir sonraki soruda uygulayacağı somut bir alışkanlık öner.
+- Dersi ve konuyu verilen ders listesinden seç; ${grade}. sınıf dersini tercih et.
 Fotoğraf okunamıyorsa veya soru/çözüm yoksa readable alanını false yap ve summary'de ne gerektiğini söyle.
-Tüm metinleri Türkçe yaz. Formülleri düz metinle yaz.`;
+Tüm metinleri Türkçe yaz. Formülleri düz metinle yaz.
 
-export const ANALYSIS_SCHEMA: Record<string, unknown> = {
+Dil:
+${pedagogy(grade)}`;
+}
+
+export const analysisSchema = (subjectIds: string[]): Record<string, unknown> => ({
   type: "object",
   properties: {
     readable: { type: "boolean" },
-    subject_id: { type: "string", enum: [...SUBJECTS.map((s) => s.id), "bilinmiyor"] },
+    subject_id: { type: "string", enum: [...subjectIds, "bilinmiyor"] },
     topic: { type: "string" },
     question: { type: "string", description: "Sorunun kısa özeti" },
     steps: {
@@ -174,7 +243,7 @@ export const ANALYSIS_SCHEMA: Record<string, unknown> = {
   },
   required: ["readable", "subject_id", "topic", "question", "steps", "final_correct", "hint", "solution", "habit", "summary"],
   additionalProperties: false,
-};
+});
 
 export type Analysis = {
   readable: boolean;

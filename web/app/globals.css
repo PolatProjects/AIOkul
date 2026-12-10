@@ -103,3 +103,18 @@ label > input, label > textarea { margin-top: 4px; }
 .check { display: flex !important; gap: 8px; align-items: flex-start; flex-wrap: nowrap !important; margin-bottom: 6px; }
 .check input { width: auto !important; flex: none; margin-top: 3px; min-height: 0; }
 .check span { flex: 1; }
+
+/* AI öğretmenler */
+.teachers { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+.teacher { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: inherit; text-decoration: none; }
+.teacher:hover { border-color: #b9a27a; }
+.teacher.on { border-color: #8a6d3b; box-shadow: 0 0 0 2px #f6e6c0; }
+.teacher > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.avatar { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 14px; background: #efe4cf; color: #5b4521; }
+.a-matematik, .a-fizik { background: #dfe8f7; color: #23426e; }
+.a-turkce, .a-edebiyat { background: #f7e0dc; color: #6e2a23; }
+.a-fen, .a-kimya, .a-biyoloji, .a-hayat { background: #dcf0e2; color: #1f5a33; }
+.a-sosyal, .a-tarih, .a-cografya { background: #f3ead2; color: #6a4f12; }
+.a-ingilizce { background: #e6e0f5; color: #3d2f6b; }
+.a-din, .a-felsefe { background: #ece6dc; color: #4f4433; }
+.a-koc { background: #2f2a24; color: #f6e6c0; }

@@ -12,6 +12,7 @@ create role authenticated;
 \i supabase/migrations/0004_ai_izinleri.sql
 \i supabase/migrations/0005_testler_ve_pazar.sql
 \i supabase/migrations/0006_ai_anahtarlari.sql
+\i supabase/migrations/0007_tum_siniflar.sql
 grant usage on schema public, auth to authenticated;
 grant all on all tables in schema public to authenticated;
 grant execute on all functions in schema public, auth to authenticated;
@@ -334,6 +335,50 @@ do $$ begin
 end $$;
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
 insert into r select 'anahtar degismedi', count(*) = 0 from public.ai_keys where last4 = 'XXXX';
+
+-- Tüm sınıflar: sınıf ayarı, 3-5 şıklı sorular, LGS neti, okul testi neti
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+update public.student_settings set grade = 8 where student_id = '00000000-0000-0000-0000-00000000000a';
+insert into r select 'ogrenci kendi sinifini degistirir', grade = 8 from public.student_settings;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+insert into r select 'veli cocugunun sinifini gorur', grade = 8 from public.student_settings;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+insert into r select 'baska okul sinif ayarini goremez', count(*) = 0 from public.student_settings;
+do $$ begin
+  begin
+    update public.student_settings set grade = 3;
+    insert into r select 'baskasinin sinifini degistiremez', true;
+  exception when others then insert into r values ('baskasinin sinifini degistiremez', true);
+  end;
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+insert into r select 'sinif degismedi', grade = 8 from public.student_settings;
+insert into public.exams (id, student_id, kind, taken_on) values
+ ('60000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000a', 'LGS', current_date);
+insert into public.exam_sections (exam_id, name, questions, correct, wrong, wrong_per) values
+ ('60000000-0000-0000-0000-000000000001', 'Matematik', 20, 14, 3, 3);
+insert into r select 'LGS neti 3 yanlis 1 dogru (13.00)', net = 13 from public.exam_sections where exam_id = '60000000-0000-0000-0000-000000000001';
+select public.create_mini_test('g3-mat', 'Çarpma', '[{"stem":"3 x 4 kaçtır?","choices":["7","12","10"],"answer":1},{"stem":"2 x 5 kaçtır?","choices":["10","7","12"],"answer":0}]') as mt \gset
+insert into r select 'ilkokul mini testi OKUL turunde', exam = 'OKUL' from public.tests where id = :'mt';
+select public.start_attempt(:'mt') as mta \gset
+select public.submit_attempt(:'mta', (select jsonb_object_agg(question_id::text, case when pos = 0 then 1 else 2 end) from public.attempt_questions(:'mta')));
+insert into r select 'okul testinde yanlis dogruyu goturmez', correct = 1 and wrong = 1 and net = 1 from public.test_attempts where id = :'mta';
+select public.create_mini_test('g8-mat', 'Üslü ifadeler', '[{"stem":"2^3 kaçtır?","choices":["6","8","9","5"],"answer":1}]') as lt \gset
+insert into r select '8. sinif mini testi LGS turunde', exam = 'LGS' from public.tests where id = :'lt';
+do $$ begin
+  begin
+    perform public.create_mini_test('g3-mat', 'Çarpma', '[{"stem":"x","choices":["1","2"],"answer":0}]');
+    insert into r values ('iki sikli soru kabul edilmez', false);
+  exception when others then insert into r values ('iki sikli soru kabul edilmez', true);
+  end;
+  begin
+    perform public.create_mini_test('g3-mat', 'Çarpma', '[{"stem":"x","choices":["1","2","3"],"answer":3}]');
+    insert into r values ('cevap siklarin disinda olamaz', false);
+  exception when others then insert into r values ('cevap siklarin disinda olamaz', true);
+  end;
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+insert into r select 'baskasi ilkokul mini testini goremez', count(*) = 0 from public.tests where id = :'mt';
 
 select test, case when ok then 'GECTI' else 'KALDI' end as sonuc from r;
 select count(*) filter (where not ok) as kalan from r \gset

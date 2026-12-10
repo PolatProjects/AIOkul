@@ -12,7 +12,7 @@ function Msg({ s }: { s: FormState }) {
 
 type P = { display_name: string; headline: string; bio: string; subjects: string[]; hourly_kurus: number; city: string; online: boolean; in_person: boolean; published: boolean };
 
-export function ProfileForm({ p, subjects }: { p: P; subjects: { id: string; label: string }[] }) {
+export function ProfileForm({ p, subjects }: { p: P; subjects: { id: string; label: string; group: string }[] }) {
   const [state, action, pending] = useActionState(saveTeacherProfile, {});
   return (
     <form action={action}>
@@ -20,14 +20,23 @@ export function ProfileForm({ p, subjects }: { p: P; subjects: { id: string; lab
       <label>Kısa tanım<input name="baslik" defaultValue={p.headline} placeholder="Örn. AYT Matematik · limit, türev, integral" /></label>
       <label>Hakkımda<textarea className="full" name="bio" rows={4} defaultValue={p.bio} /></label>
       <p className="small" style={{ marginBottom: 4 }}><b>Dersler</b></p>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px", marginBottom: 8 }}>
-        {subjects.map((s) => (
-          <label key={s.id} className="small" style={{ display: "flex", gap: 4, alignItems: "center" }}>
-            <input type="checkbox" name="dersler" value={s.id} defaultChecked={p.subjects.includes(s.id)} style={{ width: "auto" }} />
-            {s.label}
-          </label>
-        ))}
-      </div>
+      {[...new Set(subjects.map((s) => s.group))].map((g) => {
+        const list = subjects.filter((s) => s.group === g);
+        const n = list.filter((s) => p.subjects.includes(s.id)).length;
+        return (
+          <details key={g} open={n > 0} style={{ marginBottom: 6 }}>
+            <summary className="small">{g}{n > 0 && ` · ${n} seçili`}</summary>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px", margin: "6px 0 8px" }}>
+              {list.map((s) => (
+                <label key={s.id} className="small" style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                  <input type="checkbox" name="dersler" value={s.id} defaultChecked={p.subjects.includes(s.id)} style={{ width: "auto" }} />
+                  {s.label}
+                </label>
+              ))}
+            </div>
+          </details>
+        );
+      })}
       <div className="row">
         <label style={{ flex: 1 }}>Saatlik ücret (TL)<input name="ucret" inputMode="decimal" defaultValue={(p.hourly_kurus / 100).toString()} /></label>
         <label style={{ flex: 1 }}>Şehir<input name="sehir" defaultValue={p.city} /></label>

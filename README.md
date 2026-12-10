@@ -1,6 +1,6 @@
 # AIOkul
 
-YKS'ye (TYT/AYT) hazırlanan öğrenciler için AI öğretmenli dijital okul. Öğrenci okulsuz tek başına da kullanabilir, okullar da öğretmenleri, şubeleri, velileri ve koçlarıyla katılabilir.
+İlkokul, ortaokul ve lise (1-12. sınıf) öğrencileri için, her dersin uzman AI öğretmeni olan dijital okul; 8. sınıfta LGS'ye, 11-12. sınıfta YKS'ye (TYT/AYT) hazırlık. Öğrenci okulsuz tek başına da kullanabilir, okullar da öğretmenleri, şubeleri, velileri ve koçlarıyla katılabilir.
 
 **Tasarım dokümanı:** [AI Okul: Çok kiracılı yapı ve kameralı AI öğretmen](https://claude.ai/artifact/DfyQnw87GcfpP4gPsSnuiG) · özeti [docs/tasarim.md](docs/tasarim.md)
 

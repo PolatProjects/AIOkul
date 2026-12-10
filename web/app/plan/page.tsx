@@ -33,7 +33,7 @@ export default async function Plan() {
             <RegenerateButton />
           </div>
           <p className="muted">
-            Plan, bitmemiş konulardan ve son TYT denemesinde zayıf çıkan derslerden otomatik oluşur. {doneCount} / {items.length} görev tamam.
+            Plan, bitmemiş konulardan ve son denemende zayıf çıkan derslerden otomatik oluşur. {doneCount} / {items.length} görev tamam.
           </p>
           <div className="week">
             {DAYS.map((d, i) => (

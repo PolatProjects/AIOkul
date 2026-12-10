@@ -4,13 +4,7 @@ import { useRef, useState } from "react";
 
 type Msg = { role: "user" | "assistant"; content: string };
 
-const STARTERS = [
-  "Türev konusunda limitle bağlantısını anlamadım.",
-  "Paragraf sorularında çok zaman kaybediyorum, ne yapmalıyım?",
-  "Bu hafta hangi konulara öncelik vermeliyim?",
-];
-
-export function Chat() {
+export function Chat({ teacher, starters }: { teacher: string; starters: string[] }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -27,7 +21,7 @@ export function Chat() {
       const res = await fetch("/api/ogretmen", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: history }),
+        body: JSON.stringify({ teacher, messages: history }),
       });
       if (!res.ok || !res.body) {
         const err = await res.text();
@@ -55,7 +49,7 @@ export function Chat() {
     <section className="card chat">
       {msgs.length === 0 && (
         <div className="starters">
-          {STARTERS.map((s) => (
+          {starters.map((s) => (
             <button key={s} className="s" onClick={() => send(s)}>{s}</button>
           ))}
         </div>

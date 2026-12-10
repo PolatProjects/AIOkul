@@ -48,7 +48,11 @@ export default async function Ogretmenlik() {
               <h3>Profilim</h3>
               <ProfileForm
                 p={d.p ?? { display_name: head.name, headline: "", bio: "", subjects: [], hourly_kurus: 0, city: "", online: true, in_person: false, published: false }}
-                subjects={SUBJECTS.map((s) => ({ id: s.id, label: `${s.exam} ${s.name}` }))}
+                subjects={SUBJECTS.map((s) => ({
+                  id: s.id,
+                  label: s.grades[0] >= 9 ? `${s.exam} ${s.name}` : s.name,
+                  group: s.grades[0] >= 9 ? "Lise (YKS)" : `${s.grades[0]}. sınıf (${s.grades[0] <= 4 ? "ilkokul" : "ortaokul"})`,
+                }))}
               />
             </section>
             <section className="card">

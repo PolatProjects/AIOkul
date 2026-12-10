@@ -6,7 +6,7 @@ import { headerInfo } from "@/lib/context";
 import { requireUser } from "@/lib/session";
 import { ensurePlan, loadSettings } from "@/lib/student";
 import { thisWeek } from "@/lib/plan";
-import { SUBJECTS } from "@/lib/curriculum";
+import { SUBJECTS, gradeLabel, targetExam } from "@/lib/curriculum";
 import { dt } from "@/lib/money";
 import { PlanCheck } from "../plan/client";
 
@@ -55,6 +55,7 @@ export default async function Bugun() {
   });
   const { today } = thisWeek();
   const todays = d.items.filter((i) => i.day === today);
+  const exam = targetExam(d.s.grade);
   const days = Math.max(0, Math.round((new Date(`${d.s.exam_date}T00:00:00`).getTime() - new Date().setHours(0, 0, 0, 0)) / 864e5));
   const sub = (id: string | null) => SUBJECTS.find((x) => x.id === id);
   const subLabel = (id: string | null) => {
@@ -69,7 +70,11 @@ export default async function Bugun() {
         <div className="wrap">
           <div className="row between" style={{ marginBottom: 14 }}>
             <h2 style={{ margin: 0 }}>Bugün</h2>
-            <span className="tag big">YKS&apos;ye {days.toLocaleString("tr-TR")} gün</span>
+            {exam ? (
+              <span className="tag big">{exam}&apos;ye {days.toLocaleString("tr-TR")} gün</span>
+            ) : (
+              <span className="tag big">{gradeLabel(d.s.grade)}</span>
+            )}
           </div>
           <div className="grid">
             <section className="card">
@@ -139,7 +144,7 @@ export default async function Bugun() {
               <h3>Hızlı başla</h3>
               <div className="stack">
                 <Link className="btn p" href="/testler">AI ile mini test oluştur</Link>
-                <Link className="btn" href="/ogretmen">AI öğretmene soru sor</Link>
+                <Link className="btn" href="/ogretmen">Ders öğretmenlerime soru sor</Link>
                 <Link className="btn" href="/cozum">Çözümümün fotoğrafını göster</Link>
               </div>
             </section>

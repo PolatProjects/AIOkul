@@ -2,7 +2,9 @@
 // Denetimden geçmeyen soru atılır. Okul ve yayınevi testlerine girmeden önce ayrıca
 // bir öğretmen/editör onayı gerekir (veritabanı tetikleyicisi bunu zorunlu kılar).
 import { FALLBACK, MODEL, recordUsage, type AiCtx } from "./ai";
-import { SUBJECTS } from "./curriculum";
+import { SUBJECTS, choiceCount, testExamFor } from "./curriculum";
+
+const LETTERS = "ABCDE";
 
 export type GenQuestion = {
   stem: string;
@@ -31,7 +33,7 @@ const GEN_SCHEMA = {
         properties: {
           stem: { type: "string" },
           choices: { type: "array", items: { type: "string" } },
-          answer: { type: "integer", enum: [0, 1, 2, 3, 4] },
+          answer: { type: "integer" },
           explanation: { type: "string" },
           difficulty: { type: "integer", enum: [1, 2, 3] },
         },
@@ -53,7 +55,7 @@ const REVIEW_SCHEMA = {
         type: "object",
         properties: {
           index: { type: "integer" },
-          solved_answer: { type: "integer", enum: [0, 1, 2, 3, 4] },
+          solved_answer: { type: "integer" },
           single_correct: { type: "boolean" },
           in_curriculum: { type: "boolean" },
           level_ok: { type: "boolean" },
@@ -73,7 +75,23 @@ const REVIEW_SCHEMA = {
 function subjectInfo(subjectId: string) {
   const s = SUBJECTS.find((x) => x.id === subjectId);
   if (!s) throw new Error("Bilinmeyen ders");
-  return s;
+  const n = choiceCount(subjectId);
+  const grade = Math.min(...s.grades);
+  const exam = testExamFor(subjectId);
+  // Ders, seviye ve sınav tarzının tek cümlelik tanımı (üretici ve denetçi aynı tanımı kullanır).
+  const scope =
+    exam === "TYT" || exam === "AYT"
+      ? `MEB ortaöğretim programı ve ÖSYM ${exam} kapsamı (lise, YKS seviyesi)`
+      : exam === "YDT"
+        ? "MEB ortaöğretim İngilizce programı (lise seviyesi)"
+        : exam === "LGS"
+          ? "MEB 8. sınıf öğretim programı ve LGS kapsamı (yeni nesil, okuma ve akıl yürütme ağırlıklı sorular)"
+          : `MEB ${grade}. sınıf öğretim programı (Türkiye Yüzyılı Maarif Modeli)`;
+  const level =
+    grade <= 2 ? `${grade}. sınıf (6-8 yaş): çok kısa ve basit cümleler, somut nesneler, küçük sayılar`
+    : grade <= 4 ? `${grade}. sınıf (8-10 yaş): kısa cümleler, günlük hayattan örnekler`
+    : grade <= 8 ? `${grade}. sınıf (ortaokul)` : grade <= 10 ? "9-10. sınıf (lise)" : "11-12. sınıf (YKS)";
+  return { ...s, n, grade, exam, scope, level };
 }
 
 const LEVEL = ["", "kolay", "orta", "zor"];
@@ -86,10 +104,11 @@ function textOf(msg: { content: { type: string }[] }) {
 /** Konuya uygun YKS tarzı çoktan seçmeli sorular üretir (denetlenmemiş). */
 async function generate(uid: string, ctx: AiCtx, feature: "mini_test" | "soru_uret", subjectId: string, topic: string, count: number, difficulty: number) {
   const s = subjectInfo(subjectId);
-  const system = `Sen ÖSYM tarzı YKS soruları yazan deneyimli bir ${s.name} öğretmenisin. Türkçe yazarsın.
+  const system = `Sen ${s.level} öğrencileri için soru yazan deneyimli bir ${s.name} öğretmenisin. ${s.name === "İngilizce" ? "Soru ve şıklar İngilizce, gerekirse yönerge Türkçe olabilir." : "Türkçe yazarsın."}
 Kurallar:
-- Yalnızca MEB ortaöğretim programında ve ÖSYM'nin ${s.exam} kapsamında olan bilgiyi kullan. Konu: "${topic}". Bu dersin ${s.exam} konu listesi: ${s.topics.join(", ")}. Listenin dışına çıkma, üniversite düzeyi bilgi kullanma.
-- Her soru 5 şıklıdır (A-E). Tam olarak bir doğru cevap olmalı; çeldiriciler öğrencilerin sık yaptığı hatalardan gelsin.
+- Yalnızca ${s.scope} içindeki bilgiyi kullan. Konu: "${topic}". Bu dersin konu listesi: ${s.topics.join(", ")}. Listenin dışına çıkma, üst sınıfların bilgisini kullanma.
+- Dil ve zorluk ${s.level} seviyesine uygun olsun.
+- Her soru tam olarak ${s.n} şıklıdır (${LETTERS.slice(0, s.n).split("").join(", ")}); answer doğru şıkkın 0'dan başlayan sırasıdır. Tam olarak bir doğru cevap olmalı; çeldiriciler öğrencilerin sık yaptığı hatalardan gelsin.
 - Şekil, grafik veya tablo gerektiren soru yazma; soru metinle tam anlaşılmalı.
 - Formülleri düz metinle yaz (x^2, √, π gibi). LaTeX kullanma. Şıkların başına harf koyma.
 - Açıklama, doğru cevaba adım adım nasıl ulaşıldığını ve en sık yapılan hatayı kısaca anlatsın.
@@ -108,23 +127,23 @@ Kurallar:
   if (msg.stop_reason === "refusal") throw new Error("AI bu konuda soru üretmeyi reddetti.");
   const parsed = JSON.parse(textOf(msg)) as { questions: GenQuestion[] };
   return parsed.questions.filter(
-    (q) => q.stem?.trim() && Array.isArray(q.choices) && q.choices.length === 5 && q.choices.every((c) => c?.trim()) && q.answer >= 0 && q.answer <= 4,
+    (q) => q.stem?.trim() && Array.isArray(q.choices) && q.choices.length === s.n && q.choices.every((c) => c?.trim()) && q.answer >= 0 && q.answer < s.n,
   );
 }
 
 /** Soruları cevap anahtarını görmeden bağımsız olarak çözer ve müfredata uygunluğunu denetler. */
 async function review(uid: string, ctx: AiCtx, feature: "mini_test" | "soru_uret", subjectId: string, topic: string, qs: GenQuestion[]) {
   const s = subjectInfo(subjectId);
-  const system = `Sen YKS soru denetleme kurulunda görevli titiz bir ${s.name} öğretmenisin. Sana verilen her soruyu:
-1. Kendin baştan çöz ve doğru şıkkın indeksini (0-4) solved_answer'a yaz.
+  const system = `Sen soru denetleme kurulunda görevli titiz bir ${s.name} öğretmenisin. Sana verilen her soruyu:
+1. Kendin baştan çöz ve doğru şıkkın 0'dan başlayan indeksini (0-${s.n - 1}) solved_answer'a yaz.
 2. Birden fazla doğru şık veya hiç doğru şık yoksa single_correct = false.
-3. Soru MEB programında ve ÖSYM ${s.exam} kapsamında, "${topic}" konusuyla ilgiliyse in_curriculum = true. Bu dersin konu listesi: ${s.topics.join(", ")}.
-4. 11-12. sınıf YKS seviyesine uygunsa level_ok = true.
-5. Türkçe dilbilgisi ve anlatım açık, soru tek başına anlaşılırsa language_ok = true.
+3. Soru ${s.scope} içinde ve "${topic}" konusuyla ilgiliyse in_curriculum = true. Bu dersin konu listesi: ${s.topics.join(", ")}.
+4. Dil ve zorluk ${s.level} seviyesine uygunsa level_ok = true.
+5. Dil bilgisi ve anlatım açık, soru tek başına anlaşılırsa language_ok = true.
 6. Sorunları issues alanına kısaca yaz.
 Hepsi uygunsa verdict = "gecti", herhangi biri değilse "kaldi". Şüphedeysen "kaldi" de.`;
   const body = qs
-    .map((q, i) => `#${i}\n${q.stem}\n${q.choices.map((c, j) => `${"ABCDE"[j]}) ${c}`).join("\n")}`)
+    .map((q, i) => `#${i}\n${q.stem}\n${q.choices.map((c, j) => `${LETTERS[j]}) ${c}`).join("\n")}`)
     .join("\n\n");
   const stream = ctx.client.beta.messages.stream({
     ...FALLBACK,
@@ -161,7 +180,7 @@ export async function generateChecked(
     const rv: Review = r
       ? { ...r, verdict: r.verdict === "gecti" && r.solved_answer === q.answer ? "gecti" : "kaldi" }
       : { verdict: "kaldi", solved_answer: -1, single_correct: false, in_curriculum: false, level_ok: false, language_ok: false, issues: "Denetlenemedi" };
-    if (r && r.solved_answer !== q.answer) rv.issues = `Denetçi farklı cevap buldu (${"ABCDE"[r.solved_answer]}). ${rv.issues}`;
+    if (r && r.solved_answer !== q.answer) rv.issues = `Denetçi farklı cevap buldu (${LETTERS[r.solved_answer] ?? "?"}). ${rv.issues}`;
     (rv.verdict === "gecti" ? passed : failed).push({ ...q, review: rv });
   });
   return { passed: passed.slice(0, count), failed };

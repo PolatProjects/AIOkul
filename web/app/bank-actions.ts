@@ -5,7 +5,7 @@ import { asUser } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { GATE_TEXT, aiGate, friendlyError } from "@/lib/ai";
 import { generateChecked } from "@/lib/ai-questions";
-import { SUBJECTS } from "@/lib/curriculum";
+import { SUBJECTS, choiceCount, testExamFor } from "@/lib/curriculum";
 import type { FormState } from "./actions";
 
 const validTopic = (s: string, t: string) => SUBJECTS.some((x) => x.id === s && x.topics.includes(t));
@@ -33,12 +33,13 @@ export async function addQuestion(_prev: FormState, fd: FormData): Promise<FormS
   const subject = String(fd.get("ders") ?? "");
   const topic = String(fd.get("konu") ?? "");
   const stem = String(fd.get("soru") ?? "").trim();
-  const choices = [0, 1, 2, 3, 4].map((i) => String(fd.get(`sik${i}`) ?? "").trim());
   const answer = Number(fd.get("cevap"));
   const approve = fd.get("onayla") === "on";
   if (!validTopic(subject, topic)) return { error: "Ders ve konu seçin." };
-  if (stem.length < 5 || choices.some((c) => !c)) return { error: "Soru metnini ve beş şıkkın hepsini yazın." };
-  if (!(answer >= 0 && answer <= 4)) return { error: "Doğru şıkkı seçin." };
+  const n = choiceCount(subject);
+  const choices = Array.from({ length: n }, (_, i) => String(fd.get(`sik${i}`) ?? "").trim());
+  if (stem.length < 5 || choices.some((c) => !c)) return { error: `Soru metnini ve ${n} şıkkın hepsini yazın.` };
+  if (!(answer >= 0 && answer < n)) return { error: "Doğru şıkkı seçin." };
   try {
     await asUser(uid, (tx) =>
       tx.query(
@@ -133,12 +134,16 @@ export async function createTest(_prev: FormState, fd: FormData): Promise<FormSt
       const isSchool = tenant
         ? (await tx.query<{ kind: string }>("select kind from public.tenants where id = $1", [tenant])).rows[0]?.kind === "okul"
         : false;
+      const known = SUBJECTS.some((s) => s.id === subject);
+      const first = known
+        ? subject
+        : (await tx.query<{ subject_id: string }>("select subject_id from public.questions where id = $1", [qids[0]])).rows[0]?.subject_id ?? "tyt-tr";
       const t = (
         await tx.query<{ id: string }>(
           `insert into public.tests (tenant_id, owner_id, title, kind, exam, subject_id, description, duration_min, price_kurus, created_by)
            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id`,
-          [tenant, own, title, fd.get("tur") === "deneme" ? "deneme" : "konu", subject.startsWith("ayt-") ? "AYT" : "TYT",
-           SUBJECTS.some((s) => s.id === subject) ? subject : null, String(fd.get("aciklama") ?? "").trim(),
+          [tenant, own, title, fd.get("tur") === "deneme" ? "deneme" : "konu", testExamFor(first),
+           known ? subject : null, String(fd.get("aciklama") ?? "").trim(),
            Math.min(300, Math.max(1, Number(fd.get("sure") ?? 20))), isSchool ? 0 : price, uid],
         )
       ).rows[0].id;
