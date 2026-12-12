@@ -101,6 +101,9 @@ declare global {
 function pg() {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL tanımlı değil (.env.local). Supabase > Connect > Transaction pooler adresini girin.");
+  if (!/^postgres(ql)?:\/\/.+@.+:\d+\//.test(url) || url.includes("[YOUR-PASSWORD]")) {
+    throw new Error("DATABASE_URL hatalı (.env.local). Supabase > Connect > Transaction pooler adresini kopyalayın ve [YOUR-PASSWORD] yerine veritabanı şifrenizi yazın.");
+  }
   // Supabase bağlantı havuzu (transaction modu) hazırlanmış sorguları desteklemez: prepare: false.
   globalThis.__aiokulPg ??= postgres(url, { prepare: false, max: 5, idle_timeout: 20, ssl: "require" });
   return globalThis.__aiokulPg;

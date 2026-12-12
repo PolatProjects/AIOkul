@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { speakTr, useTurkishVoice, voiceLabel } from "@/lib/voice";
 
 type Step = { text: string; correct: boolean; error_type: string; comment: string };
 type Look = {
@@ -77,18 +78,13 @@ export function CameraTeacher({ subjects }: { subjects: { id: string; label: str
     setSrOk(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
   }, []);
 
+  const tts = useTurkishVoice();
   const speak = useCallback(
     (text: string) => {
-      if (!voice || !text || typeof speechSynthesis === "undefined") return;
-      speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = "tr-TR";
-      const tr = speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith("tr"));
-      if (tr) u.voice = tr;
-      u.rate = 0.95;
-      speechSynthesis.speak(u);
+      if (!voice) return;
+      speakTr(text, tts.voice);
     },
-    [voice],
+    [voice, tts.voice],
   );
 
   function stopCamera() {
@@ -336,7 +332,24 @@ export function CameraTeacher({ subjects }: { subjects: { id: string; label: str
           <label className="check" style={{ flex: "none" }}>
             <input type="checkbox" checked={voice} onChange={(e) => setVoice(e.target.checked)} /> Sesli konuş
           </label>
+          {voice && tts.voices.length > 0 && (
+            <label style={{ flex: "none" }}>
+              Öğretmenin sesi
+              <select value={tts.chosen} onChange={(e) => tts.choose(e.target.value)}>
+                {tts.voices.map((v) => <option key={v.name} value={v.name}>{voiceLabel(v)}</option>)}
+              </select>
+            </label>
+          )}
+          {voice && (
+            <button type="button" className="s" onClick={() => speakTr("Merhaba, ben senin öğretmeninim. Soruyu birlikte çözelim, takıldığın yerde sana yardım edeceğim.", tts.voice)}>
+              Sesi dinle
+            </button>
+          )}
         </div>
+        {voice && tts.voices.length === 0 && <p className="muted small">Bu tarayıcıda Türkçe ses bulunamadı. Microsoft Edge veya Google Chrome kullanırsan öğretmen Türkçe konuşur.</p>}
+        {voice && tts.voices.length > 0 && !tts.natural && (
+          <p className="muted small">Daha doğal, insan gibi bir ses için bu sayfayı Microsoft Edge ile aç; orada &quot;Emel&quot; ve &quot;Ahmet&quot; adlı doğal Türkçe sesler var.</p>
+        )}
         {error && <p className="msg-err">{error}</p>}
         {saved && <p className="msg-ok">{saved}</p>}
         <p className="muted small">
