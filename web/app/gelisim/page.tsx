@@ -41,6 +41,18 @@ const ADVICE: Record<string, { self: string; adult: string }> = {
   },
 };
 
+// Çözüm alışkanlıkları: ad, öğrenciye ve yetişkine öneri.
+const HABIT: Record<string, { label: string; self: string; adult: string }> = {
+  verilenleri_yazar: { label: "Verilenleri yazarak başlar", self: "Başlamadan önce verilenleri ve isteneni iki satırda yaz.", adult: "Çözüme başlamadan “ne verilmiş, ne isteniyor?” diye sormak bu alışkanlığı kurar." },
+  soruyu_isaretler: { label: "Soru kökünü işaretler", self: "Soru kökündeki önemli kelimelerin ve sayıların altını çiz.", adult: "Soru kökündeki önemli kelimeleri çizmesini teşvik edin; okuma hatalarını azaltır." },
+  duzenli_yazar: { label: "Düzenli yazar", self: "Her adımı yeni satıra, eşittirleri alt alta gelecek şekilde yaz.", adult: "Defter düzeni işlem hatalarını doğrudan etkiler; satır satır yazmasını isteyin." },
+  adim_atlamaz: { label: "Adım atlamaz", self: "Akıldan yaptığın işlemleri de kısaca yaz; hata çoğu zaman atlanan adımda saklanır.", adult: "Akıldan atladığı adımları yazmasını isteyin; hata çoğunlukla orada çıkıyor." },
+  sonucu_kontrol_eder: { label: "Sonucu kontrol eder", self: "Bitirince sonucu soruya geri koy ya da tersinden işlem yap.", adult: "Her sorunun sonunda “nasıl kontrol ettin?” diye sorun." },
+  hatayi_kendi_bulur: { label: "Hatasını kendi bulur", self: "Bir adım tuhaf görünürse dur ve o satırı yeniden hesapla; uyarıyı beklemeden.", adult: "Hata olduğunu söyleyip yerini söylemeden kendisinin bulmasını bekleyin." },
+  hizli_baslar: { label: "Soruya hızlı başlar", self: "Takılırsan bildiğin ilk şeyi yaz; başlamak çoğu zaman yolu açar.", adult: "Başlamakta zorlanıyorsa ilk adımı birlikte konuşun, sonra bırakın." },
+  akici_calisir: { label: "Akıcı çalışır", self: "3 dakikadan uzun takılırsan ipucu iste ya da soruyu işaretleyip geç.", adult: "Uzun duraksamalar konu eksiğine işaret edebilir; o konuyu tahtalı dersle tekrar ettirin." },
+};
+
 type Session = { id: string; source: string; subject_id: string | null; topic: string | null; started_at: string; mins: number | null; summary: string | null; steps: number; wrong: number };
 type Step = { session_id: string; idx: number; text: string; correct: boolean | null; ai_comment: string | null; error_type: string | null };
 
@@ -70,7 +82,7 @@ export default async function Gelisim({ searchParams }: { searchParams: Promise<
     ]);
     const perm = permR[0];
     if (!perm.h && !perm.k) return { head, students, target, perm, name: nameR[0]?.full_name ?? null };
-    const [types, where, sessions, steps, notes] = await Promise.all([
+    const [types, where, sessions, steps, notes, habits] = await Promise.all([
       rows<{ error_type: string; c: number; recent: number; before: number }>(
         `select error_type, count(*)::int as c,
                 count(*) filter (where created_at > now() - interval '21 days')::int as recent,
@@ -106,8 +118,16 @@ export default async function Gelisim({ searchParams }: { searchParams: Promise<
             [target],
           )
         : Promise.resolve([]),
+      // Son 10 oturumdaki alışkanlık gözlemleri
+      rows<{ habit: string; yes: number; n: number }>(
+        `select habit, count(*) filter (where positive)::int as yes, count(*)::int as n from public.solve_habits
+         where student_id = $1 and session_id in (
+           select session_id from public.solve_habits where student_id = $1 group by session_id order by max(created_at) desc limit 10)
+         group by habit`,
+        [target],
+      ),
     ]);
-    return { head, students, target, perm, name: nameR[0]?.full_name ?? null, types, where, sessions, steps, notes };
+    return { head, students, target, perm, name: nameR[0]?.full_name ?? null, types, where, sessions, steps, notes, habits };
   });
 
   const self = d.target === uid;
@@ -151,7 +171,12 @@ export default async function Gelisim({ searchParams }: { searchParams: Promise<
       </section>
     );
   } else {
-    const { types, where, sessions, steps, notes, perm } = d;
+    const { types, where, sessions, steps, notes, perm, habits } = d;
+    const habitRows = Object.keys(HABIT)
+      .map((k) => ({ k, h: habits.find((x) => x.habit === k) }))
+      .filter((x) => x.h && x.h.n > 0)
+      .map((x) => ({ k: x.k, yes: x.h!.yes, n: x.h!.n, pct: Math.round((x.h!.yes / x.h!.n) * 100) }));
+    const weakest = [...habitRows].filter((h) => h.pct < 60).sort((a, b) => a.pct - b.pct).slice(0, 2);
     const total = types.reduce((a, t) => a + t.c, 0);
     const max = Math.max(1, ...types.map((t) => t.c));
     const allSteps = sessions.reduce((a, s) => a + s.steps, 0);
@@ -199,6 +224,36 @@ export default async function Gelisim({ searchParams }: { searchParams: Promise<
                 </div>
               ) : (
                 <p className="empty">Henüz hata kaydı yok.</p>
+              )}
+            </section>
+          )}
+
+          {perm.h && (
+            <section className="card">
+              <h2>Çözüm alışkanlıkları</h2>
+              {habitRows.length ? (
+                <>
+                  <p className="muted small">Son 10 kamera oturumunda kaç kez görüldü.</p>
+                  <div className="bars">
+                    {habitRows.map((h) => (
+                      <div className="bar wide" key={h.k}>
+                        <span>{HABIT[h.k].label}</span>
+                        <i style={{ width: `${Math.max(4, h.pct)}%`, background: h.pct >= 60 ? "var(--ok)" : "#d9a13b" }} />
+                        <span className="n">{h.yes}/{h.n}</span>
+                      </div>
+                    ))}
+                  </div>
+                  {weakest.length > 0 && (
+                    <div style={{ marginTop: 12 }}>
+                      <h3 style={{ margin: "0 0 4px" }}>{self ? "Bu hafta şuna odaklan" : "Geliştirilecek alışkanlık"}</h3>
+                      {weakest.map((w) => (
+                        <p key={w.k} style={{ margin: "0 0 6px" }}><b>{HABIT[w.k].label}:</b> {self ? HABIT[w.k].self : HABIT[w.k].adult}</p>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <p className="empty">Alışkanlıklar canlı kamerayla soru çözüldükçe ortaya çıkar (verileri yazma, düzen, kontrol, hatayı kendi bulma gibi).</p>
               )}
             </section>
           )}

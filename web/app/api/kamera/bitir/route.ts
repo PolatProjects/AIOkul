@@ -3,11 +3,12 @@ import { asUser } from "@/lib/db";
 import { currentUserId } from "@/lib/session";
 import { SUBJECTS } from "@/lib/curriculum";
 import { ERROR_LABEL, ERROR_TYPES } from "@/lib/ai";
+import { SEEN_HABITS } from "@/lib/ai-camera";
 
 export const dynamic = "force-dynamic";
 
 type Step = { text: string; correct: boolean; error_type: string; comment: string; t?: number };
-type Body = { subject_id?: string; topic?: string; question?: string; started_ms?: number; steps?: Step[]; checks?: number; status?: string };
+type Body = { subject_id?: string; topic?: string; question?: string; started_ms?: number; steps?: Step[]; checks?: number; status?: string; habits?: Record<string, string> };
 
 export async function POST(req: Request) {
   const uid = await currentUserId();
@@ -28,6 +29,19 @@ export async function POST(req: Request) {
     (types.length ? ` (${types.map((t) => ERROR_LABEL[t]).join(", ")})` : "") +
     `. ${b.status === "bitti" ? "Doğru tamamlandı." : b.status === "yanlis_bitti" ? "Sonuç yanlış." : "Yarıda bırakıldı."}` +
     ` ${Math.max(1, Math.round((now - started) / 60000))} dk, ${Math.max(0, Math.round(Number(b.checks) || 0))} kontrol.`;
+
+  // Kameranın gördüğü alışkanlıklar + adım zamanlarından çıkan iki alışkanlık.
+  const habits: [string, boolean][] = [];
+  for (const h of SEEN_HABITS) {
+    const v = b.habits?.[h];
+    if (v === "evet" || v === "hayir") habits.push([h, v === "evet"]);
+  }
+  const times = steps.map((s) => Number(s.t)).filter((t) => t >= started && t <= now).sort((x, y) => x - y);
+  if (times.length) {
+    habits.push(["hizli_baslar", times[0] - started <= 120_000]);
+    const gaps = times.slice(1).map((t, i) => t - times[i]);
+    if (times.length >= 2) habits.push(["akici_calisir", gaps.every((g) => g <= 180_000)]);
+  }
 
   await asUser(uid, async (tx) => {
     const sid = (
@@ -53,6 +67,9 @@ export async function POST(req: Request) {
           [uid, sid, step, st.error_type, subjectId, topic],
         );
       }
+    }
+    for (const [h, ok] of habits) {
+      await tx.query(`insert into public.solve_habits (student_id, session_id, habit, positive) values ($1, $2, $3, $4)`, [uid, sid, h, ok]);
     }
   });
   return Response.json({ saved: true, summary });

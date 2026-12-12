@@ -13,6 +13,7 @@ type Look = {
   subject_id: string;
   topic: string;
   steps: Step[];
+  habits?: Record<string, string>;
 };
 type Log = { at: number; who: "ai" | "sen"; text: string; status?: Look["status"] };
 
@@ -55,6 +56,7 @@ export function CameraTeacher({ subjects }: { subjects: { id: string; label: str
   const busyRef = useRef(false);
   const history = useRef<string[]>([]);
   const firstSeen = useRef(new Map<string, number>());
+  const habits = useRef<Record<string, string>>({});
   const startedAt = useRef(0);
   const logEnd = useRef<HTMLDivElement>(null);
 
@@ -188,6 +190,8 @@ export function CameraTeacher({ subjects }: { subjects: { id: string; label: str
         setLook(lk);
         const now = Date.now();
         for (const s of lk.steps) if (!firstSeen.current.has(s.text)) firstSeen.current.set(s.text, now);
+        // Alışkanlıklar: her alışkanlık için en son kesinleşen gözlem tutulur.
+        for (const [h, v] of Object.entries(lk.habits ?? {})) if (v === "evet" || v === "hayir") habits.current[h] = v;
         const min = Math.round((now - startedAt.current) / 60000);
         const wrong = lk.steps.filter((s) => !s.correct).map((s) => s.text).join(" | ");
         history.current.push(
@@ -260,6 +264,7 @@ export function CameraTeacher({ subjects }: { subjects: { id: string; label: str
         question: look?.question,
         started_ms: startedAt.current,
         steps,
+        habits: habits.current,
         checks,
         status: look?.status,
       }),
@@ -270,6 +275,7 @@ export function CameraTeacher({ subjects }: { subjects: { id: string; label: str
     // Yeni oturum için sıfırla
     history.current = [];
     firstSeen.current.clear();
+    habits.current = {};
     startedAt.current = 0;
     sentSample.current = null;
     setLook(null);

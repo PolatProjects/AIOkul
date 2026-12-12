@@ -20,6 +20,7 @@ alter table auth.users add column email text, add column raw_user_meta_data json
 \i supabase/migrations/0010_yetki_verileri.sql
 \i supabase/migrations/0011_ai_ders_notlari.sql
 \i supabase/migrations/0012_ders_anlatimlari.sql
+\i supabase/migrations/0013_cozum_aliskanliklari.sql
 grant usage on schema public, auth to authenticated;
 grant all on all tables in schema public to authenticated;
 grant execute on all functions in schema public, auth to authenticated;
@@ -407,6 +408,23 @@ do $$ begin
     insert into public.solve_sessions (student_id, source) values ('00000000-0000-0000-0000-00000000000a', 'kamera');
     insert into r values ('baskasi adina kamera oturumu yazamaz', false);
   exception when others then insert into r values ('baskasi adina kamera oturumu yazamaz', true);
+  end;
+end $$;
+
+-- Çözüm alışkanlıkları: öğrenci yazar, veli görür, başkası göremez ve başkasının oturumuna yazamaz
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+insert into public.solve_habits (student_id, session_id, habit, positive) values
+ ('00000000-0000-0000-0000-00000000000a', '70000000-0000-0000-0000-000000000001', 'sonucu_kontrol_eder', false);
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+insert into r select 'veli cozum aliskanligini gorur', count(*) = 1 from public.solve_habits;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+insert into r select 'baskasi cozum aliskanligini goremez', count(*) = 0 from public.solve_habits;
+do $$ begin
+  begin
+    insert into public.solve_habits (student_id, session_id, habit, positive) values
+     ('00000000-0000-0000-0000-00000000000e', '70000000-0000-0000-0000-000000000001', 'duzenli_yazar', true);
+    insert into r values ('baskasinin oturumuna aliskanlik yazamaz', false);
+  exception when others then insert into r values ('baskasinin oturumuna aliskanlik yazamaz', true);
   end;
 end $$;
 

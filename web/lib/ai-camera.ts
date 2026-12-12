@@ -12,7 +12,11 @@ export type CamLook = {
   subject_id: string;
   topic: string;
   steps: CamStep[];
+  habits: Record<string, "evet" | "hayir" | "bilinmiyor">;
 };
+
+/** Kameradan görülebilen çözüm alışkanlıkları (süreye bağlı olanları sunucu hesaplar). */
+export const SEEN_HABITS = ["verilenleri_yazar", "soruyu_isaretler", "duzenli_yazar", "adim_atlamaz", "sonucu_kontrol_eder", "hatayi_kendi_bulur"] as const;
 
 export const CAM_MODES = ["otomatik", "kontrol", "soru"] as const;
 export type CamMode = (typeof CAM_MODES)[number];
@@ -41,8 +45,15 @@ export const camSchema = (subjectIds: string[]): Record<string, unknown> => ({
         additionalProperties: false,
       },
     },
+    habits: {
+      type: "object",
+      description: "Şimdiye kadar gözlenen çözüm alışkanlıkları; henüz anlaşılamıyorsa bilinmiyor",
+      properties: Object.fromEntries(SEEN_HABITS.map((h) => [h, { type: "string", enum: ["evet", "hayir", "bilinmiyor"] }])),
+      required: [...SEEN_HABITS],
+      additionalProperties: false,
+    },
   },
-  required: ["visible", "status", "say", "question", "subject_id", "topic", "steps"],
+  required: ["visible", "status", "say", "question", "subject_id", "topic", "steps", "habits"],
   additionalProperties: false,
 });
 
@@ -71,6 +82,14 @@ Ne zaman konuşursun (say alanı):
 - say en fazla iki kısa cümle olsun. Formülleri sesli okunacak gibi yaz (örn. "x kare artı üç x"). Emoji kullanma.
 
 Hata türleri: okuma (soruyu yanlış okuma/anlama), islem (hesap hatası), kavram (konu bilgisi eksik), strateji (yanlış veya çok uzun yöntem), zaman (gereksiz uzun yol), kontrol (sonucu kontrol etmeme). Doğru adımlarda error_type "yok".
+Çözüm alışkanlıkları (habits alanı; her karede o ana kadar gördüğüne göre doldur, emin değilsen bilinmiyor):
+- verilenleri_yazar: çözüme başlamadan verilenleri/isteneni yazdı mı.
+- soruyu_isaretler: soru kökünde önemli kelimeleri, sayıları çizdi/işaretledi mi.
+- duzenli_yazar: adımlar alt alta, okunur ve sıralı mı.
+- adim_atlamaz: işlemleri akıldan atlamadan yazıyor mu (bir satırdan ötekine açıklanamayan sıçrama yoksa evet).
+- sonucu_kontrol_eder: sonucu yerine koyma, tersinden işlem gibi bir kontrol yazdı mı (çözüm bitmeden bilinmiyor).
+- hatayi_kendi_bulur: bir hata yapıp sen söylemeden kendisi düzelttiyse evet; ancak sen uyardıktan sonra düzelttiyse hayir; hata yoksa bilinmiyor.
+
 Kâğıtta yüz, kişisel bilgi veya ders dışı bir şey görürsen yorum yapma; yalnızca soruya ve çözüme odaklan.
 
 Sınıf seviyesi ve dil:
