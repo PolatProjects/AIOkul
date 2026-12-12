@@ -19,7 +19,7 @@ export async function listVoices(): Promise<Voice[]> {
   if (!ttsAvailable()) return [];
   if (voiceCache && Date.now() - voiceCache.at < 600_000) return voiceCache.list;
   const r = await fetch(`${API}/voices`, { headers: { "xi-api-key": key() } });
-  if (!r.ok) throw new Error(`ElevenLabs ses listesi alınamadı (${r.status})`);
+  if (!r.ok) throw new Error(r.status === 401 ? "ElevenLabs anahtarı geçersiz ya da Voices okuma izni yok." : `ElevenLabs ses listesi alınamadı (${r.status}).`);
   const j = (await r.json()) as { voices: { voice_id: string; name: string; labels?: Record<string, string> }[] };
   const list = j.voices.map((v) => ({
     id: v.voice_id,

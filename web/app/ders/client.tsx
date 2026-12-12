@@ -311,6 +311,7 @@ export function Player({ teacher, subject, topic, content, nextHref }: { teacher
             </select>
           </label>
         </div>
+        {!nat.available && nat.error && <p className="muted small">⚠ Doğal ses açılamadı: {nat.error} (ElevenLabs anahtarında Text to Speech ve Voices okuma izni olmalı.)</p>}
         {natErr && <p className="muted small">⚠ Doğal ses: {natErr} Tarayıcı sesiyle devam ediliyor.</p>}
         {nat.active && <p className="muted small">Doğal ses ElevenLabs ile üretilir; aynı ders ikinci kez dinlenince ücret çıkmaz.</p>}
         {!nat.active && tts.voices.length === 0 && <p className="muted small">Bu tarayıcıda Türkçe ses yok; anlatımı yazılı takip edebilirsin. Sesli dinlemek için Microsoft Edge veya Chrome kullan.</p>}
