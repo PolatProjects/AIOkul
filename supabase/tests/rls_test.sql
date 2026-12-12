@@ -13,6 +13,7 @@ create role authenticated;
 \i supabase/migrations/0005_testler_ve_pazar.sql
 \i supabase/migrations/0006_ai_anahtarlari.sql
 \i supabase/migrations/0007_tum_siniflar.sql
+\i supabase/migrations/0008_canli_kamera.sql
 grant usage on schema public, auth to authenticated;
 grant all on all tables in schema public to authenticated;
 grant execute on all functions in schema public, auth to authenticated;
@@ -379,6 +380,29 @@ do $$ begin
 end $$;
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
 insert into r select 'baskasi ilkokul mini testini goremez', count(*) = 0 from public.tests where id = :'mt';
+
+-- Canlı kamera oturumu: öğrenci yazar, veli görür, başkası göremez, AI harcaması 'kamera' olarak kaydedilir
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+insert into public.solve_sessions (id, student_id, source, subject_id, topic, ended_at, summary) values
+ ('70000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000a', 'kamera', 'g8-mat', 'Üslü ifadeler', now(), '3 adım, 1 hata');
+insert into public.solve_steps (session_id, idx, text, correct, duration_s) values
+ ('70000000-0000-0000-0000-000000000001', 0, '2^3 · 2^4 = 2^12', false, 40);
+insert into public.ai_usage (user_id, key_source, feature, model, cost_usd) values
+ ('00000000-0000-0000-0000-00000000000a', 'platform', 'kamera', 'm', 0.01);
+insert into r select 'kamera harcamasi kaydedilir', count(*) = 1 from public.ai_usage where feature = 'kamera';
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+insert into r select 'veli kamera oturumunu gorur', count(*) = 1 from public.solve_sessions where source = 'kamera';
+insert into r select 'veli kamera adimlarini gorur', count(*) = 1 from public.solve_steps where session_id = '70000000-0000-0000-0000-000000000001';
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+insert into r select 'baskasi kamera oturumunu goremez', count(*) = 0 from public.solve_sessions where source = 'kamera';
+insert into r select 'baskasi kamera adimlarini goremez', count(*) = 0 from public.solve_steps;
+do $$ begin
+  begin
+    insert into public.solve_sessions (student_id, source) values ('00000000-0000-0000-0000-00000000000a', 'kamera');
+    insert into r values ('baskasi adina kamera oturumu yazamaz', false);
+  exception when others then insert into r values ('baskasi adina kamera oturumu yazamaz', true);
+  end;
+end $$;
 
 select test, case when ok then 'GECTI' else 'KALDI' end as sonuc from r;
 select count(*) filter (where not ok) as kalan from r \gset

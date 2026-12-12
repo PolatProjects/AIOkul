@@ -8,7 +8,7 @@ import { DeleteKey, KeyForm, PlatformForm } from "./client";
 
 export const dynamic = "force-dynamic";
 
-const FEATURE: Record<string, string> = { sohbet: "AI öğretmen sohbeti", foto: "Fotoğrafla çözüm", mini_test: "Mini test", soru_uret: "Soru önerme" };
+const FEATURE: Record<string, string> = { sohbet: "AI öğretmen sohbeti", foto: "Fotoğrafla çözüm", mini_test: "Mini test", soru_uret: "Soru önerme", kamera: "Canlı kamera" };
 
 type Row = { user_id: string; name: string | null; n: number; cost: string; tokens: number };
 

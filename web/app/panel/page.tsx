@@ -254,7 +254,7 @@ export default async function Panel() {
                 {data.children.map((c) => (
                   <div key={c.id} style={{ marginBottom: 12 }}>
                     <h3>{c.full_name}</h3>
-                    {([["ai_ogretmen", "AI öğretmen ve fotoğrafla çözüm analizi", c.ai], ["kamera", "Canlı kamera oturumları (yakında)", c.kamera]] as const).map(([k, label, on]) => (
+                    {([["ai_ogretmen", "AI öğretmen ve fotoğrafla çözüm analizi", c.ai], ["kamera", "Canlı kamera oturumları", c.kamera]] as const).map(([k, label, on]) => (
                       <form key={k} action={setAiConsent} className="consent">
                         <input type="hidden" name="student" value={c.id} />
                         <input type="hidden" name="feature" value={k} />

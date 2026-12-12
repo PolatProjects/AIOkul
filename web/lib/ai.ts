@@ -53,7 +53,7 @@ export function costUsd(u: { input_tokens?: number | null; output_tokens?: numbe
 type Usage = Parameters<typeof costUsd>[0];
 
 /** Her AI çağrısından sonra harcamayı kaydeder (kişi ve anahtar bazında). */
-export async function recordUsage(uid: string, ctx: AiCtx, feature: "sohbet" | "foto" | "mini_test" | "soru_uret", model: string, u: Usage) {
+export async function recordUsage(uid: string, ctx: AiCtx, feature: "sohbet" | "foto" | "mini_test" | "soru_uret" | "kamera", model: string, u: Usage) {
   try {
     await asUser(uid, (tx) =>
       tx.query(
@@ -258,7 +258,7 @@ export type Analysis = {
   summary: string;
 };
 
-export type Gate = "ok" | "anahtar_yok" | "veli_izni" | "ogrenci_degil" | "limit" | "anahtar_bozuk";
+export type Gate = "ok" | "anahtar_yok" | "veli_izni" | "veli_kamera" | "ogrenci_degil" | "limit" | "anahtar_bozuk";
 
 /**
  * AI kullanılabilir mi, hangi anahtarla? Öğrenci için 18 yaş altında veli izni gerekir.
@@ -267,7 +267,7 @@ export type Gate = "ok" | "anahtar_yok" | "veli_izni" | "ogrenci_degil" | "limit
 export async function aiGate(
   tx: Transaction,
   uid: string,
-  opts: { studentOnly?: boolean } = { studentOnly: true },
+  opts: { studentOnly?: boolean; camera?: boolean } = { studentOnly: true },
 ): Promise<{ gate: Gate; ctx?: AiCtx }> {
   const student = (
     await tx.query<{ s: boolean }>(
@@ -279,6 +279,10 @@ export async function aiGate(
   if (student) {
     const ok = (await tx.query<{ ok: boolean }>("select public.ai_allowed($1, 'ai_ogretmen') as ok", [uid])).rows[0].ok;
     if (!ok) return { gate: "veli_izni" };
+    if (opts.camera) {
+      const cam = (await tx.query<{ ok: boolean }>("select public.ai_allowed($1, 'kamera') as ok", [uid])).rows[0].ok;
+      if (!cam) return { gate: "veli_kamera" };
+    }
   }
   const k = (
     await tx.query<{ key_id: string; ciphertext: string; source: AiCtx["source"]; limit_usd: string | null; used_usd: string }>(
@@ -300,6 +304,8 @@ export const GATE_TEXT: Record<Exclude<Gate, "ok">, string> = {
     "AI için bir Claude API anahtarı tanımlı değil. Okulun, velin ya da sen (18 yaşından büyüksen) “AI anahtarı ve kullanım” sayfasından anahtar ekleyebilirsiniz.",
   veli_izni:
     "18 yaşından küçük öğrenciler için AI öğretmeni velinin açması gerekiyor. Velin kendi hesabıyla girip Panel'deki “AI izinleri” bölümünden açabilir. Bağlı velin yoksa Panel > Velim bölümünden davet kodu üret.",
+  veli_kamera:
+    "18 yaşından küçük öğrenciler için canlı kamerayı velinin ayrıca açması gerekiyor. Velin Panel'deki “AI izinleri” bölümünden “Canlı kamera oturumları” iznini açabilir.",
   ogrenci_degil: "Bu sayfa öğrenciler içindir.",
   limit: "Bu ayki AI harcama sınırına ulaştın. Sınırı anahtarın sahibi (okul veya velin) artırabilir.",
   anahtar_bozuk: "Kayıtlı AI anahtarı çözülemedi. Anahtarın sahibi anahtarı yeniden girmeli.",
