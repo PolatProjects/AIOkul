@@ -6,6 +6,9 @@ const config: NextConfig = {
   serverExternalPackages: ["@electric-sql/pglite"],
   // Kök klasörü depo olarak sabitle (üst klasörlerdeki başka package-lock dosyaları karışmasın).
   turbopack: { root: path.join(__dirname, "..") },
+  // Telefondan kamera testi için geçici https tüneli (cloudflared) ile açılabilsin.
+  allowedDevOrigins: ["*.trycloudflare.com"],
+  experimental: { serverActions: { allowedOrigins: ["*.trycloudflare.com"] } },
 };
 
 export default config;
