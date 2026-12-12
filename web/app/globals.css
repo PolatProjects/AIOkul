@@ -134,3 +134,13 @@ label > input, label > textarea { margin-top: 4px; }
 .camsteps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
 .camsteps li { display: flex; flex-direction: column; }
 .camsteps li.bad > span:first-child { color: #9a2c1c; font-weight: 600; }
+
+/* Kimlik ekranları */
+input[type="radio"], input[type="checkbox"] { width: auto; min-height: 0; padding: 0; flex: none; accent-color: var(--board); }
+.types { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
+.types legend { margin-bottom: 6px; }
+.typecard { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; cursor: pointer; background: #fff; }
+.typecard.on { border-color: var(--board); box-shadow: 0 0 0 2px color-mix(in srgb, var(--board) 18%, transparent); }
+.typecard input { margin-top: 3px; }
+.typecard > span { display: flex; flex-direction: column; gap: 2px; }
+.row label:has(> input[type="radio"]) { display: flex; gap: 6px; align-items: center; }

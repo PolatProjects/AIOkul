@@ -1,9 +1,7 @@
-import type { Transaction } from "@electric-sql/pglite";
+import type { Tx } from "@/lib/db";
 
-const ROLE: Record<string, string> = {
-  okul_yoneticisi: "Okul yöneticisi", ogretmen: "Öğretmen", sinif_ogretmeni: "Sınıf öğretmeni",
-  rehberlik: "Rehberlik", koc: "Koç", ogrenci: "Öğrenci", veli: "Veli", yayin_editoru: "Yayın editörü",
-};
+import { ROLE_LABEL as ROLE, STAFF_LABEL } from "./roles";
+import { SUPABASE } from "./mode";
 
 const STUDENT_NAV: [string, string][] = [
   ["/bugun", "Bugün"],
@@ -21,7 +19,7 @@ const STUDENT_NAV: [string, string][] = [
 
 export type HeadInfo = Awaited<ReturnType<typeof headerInfo>>;
 
-export async function headerInfo(tx: Transaction, uid: string) {
+export async function headerInfo(tx: Tx, uid: string) {
   const me = (await tx.query<{ full_name: string }>("select full_name from public.profiles where id = $1", [uid])).rows[0];
   const admin = (await tx.query<{ a: boolean }>("select public.is_platform_admin() as a")).rows[0].a;
   const roles = (
@@ -34,21 +32,29 @@ export async function headerInfo(tx: Transaction, uid: string) {
   const teacher = (
     await tx.query<{ t: boolean }>("select exists (select 1 from public.teacher_profiles where user_id = $1) as t", [uid])
   ).rows[0].t;
+  const staff = (await tx.query<{ role: string }>("select role from public.platform_staff where user_id = $1", [uid])).rows[0]?.role ?? null;
   const student = roles.some((r) => r.role === "ogrenci");
-  const bank = roles.some((r) => ["okul_yoneticisi", "ogretmen", "sinif_ogretmeni", "yayin_editoru"].includes(r.role));
-  const sub = admin
-    ? "Süper admin"
+  const bank = roles.some((r) => ["okul_yoneticisi", "ogretmen", "sinif_ogretmeni", "yayin_yoneticisi", "yayin_editoru"].includes(r.role));
+  const tenantAdmin = roles.some((r) => ["okul_yoneticisi", "yayin_yoneticisi", "yayin_satis"].includes(r.role));
+  const sub = admin || staff
+    ? `Platform · ${STAFF_LABEL[staff ?? "superadmin"]}`
     : [
         ...roles.map((r) => `${ROLE[r.role] ?? r.role} · ${r.kind === "kisisel" ? "Kişisel alan" : r.tenant}`),
         ...(teacher ? ["Bağımsız öğretmen"] : []),
       ].join("  ·  ") || "Veli veya koç olarak bağlı";
+  const extra: [string, string][] = [
+    ...(tenantAdmin ? ([["/yonetim", "Kurum yönetimi"]] as [string, string][]) : []),
+    ...(admin || staff ? ([["/admin", "Platform yönetimi"]] as [string, string][]) : []),
+    ...(SUPABASE ? ([["/hesap", "Hesabım"]] as [string, string][]) : []),
+  ];
   const nav: [string, string][] = student
-    ? STUDENT_NAV
+    ? [...STUDENT_NAV, ...extra]
     : [
         ["/panel", "Panel"],
         ...(bank || teacher ? ([["/banka", "Soru bankası ve testler"]] as [string, string][]) : []),
-        ...(admin ? [] : ([["/ogretmenlik", "Özel ders ver"]] as [string, string][])),
+        ...(admin || staff ? [] : ([["/ogretmenlik", "Özel ders ver"]] as [string, string][])),
         ["/yapay-zeka", "AI anahtarı ve kullanım"],
+        ...extra,
       ];
-  return { name: me?.full_name ?? "AIOkul", sub, student, bank, teacher, admin, nav };
+  return { name: me?.full_name || "AIOkul", sub, student, bank, teacher, admin, staff, tenantAdmin, nav, supabase: SUPABASE };
 }

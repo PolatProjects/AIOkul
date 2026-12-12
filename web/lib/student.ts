@@ -1,10 +1,10 @@
-import type { Transaction } from "@electric-sql/pglite";
+import type { Tx } from "@/lib/db";
 import { examKindFor, type Status, type Track } from "./curriculum";
 import { makePlan, thisWeek, type Settings } from "./plan";
 
 export type FullSettings = Settings & { target: string; exam_date: string };
 
-export async function loadSettings(tx: Transaction, uid: string): Promise<FullSettings> {
+export async function loadSettings(tx: Tx, uid: string): Promise<FullSettings> {
   const r = await tx.query<{ grade: number; track: Track; target: string; hours_weekday: string; hours_weekend: string; exam_date: string }>(
     "select grade, track, target, hours_weekday::text, hours_weekend::text, exam_date::text from public.student_settings where student_id = $1",
     [uid],
@@ -20,7 +20,7 @@ export async function loadSettings(tx: Transaction, uid: string): Promise<FullSe
   };
 }
 
-export async function loadStatus(tx: Transaction, uid: string) {
+export async function loadStatus(tx: Tx, uid: string) {
   const r = await tx.query<{ subject_id: string; topic: string; status: Status }>(
     "select subject_id, topic, status from public.topic_progress where student_id = $1",
     [uid],
@@ -28,7 +28,7 @@ export async function loadStatus(tx: Transaction, uid: string) {
   return new Map(r.rows.map((x) => [`${x.subject_id}|${x.topic}`, x.status]));
 }
 
-async function lastSections(tx: Transaction, uid: string, kind: string) {
+async function lastSections(tx: Tx, uid: string, kind: string) {
   const r = await tx.query<{ name: string; questions: number; net: string }>(
     `select s.name, s.questions, s.net::text from public.exam_sections s
      where s.exam_id = (select id from public.exams where student_id = $1 and kind = $2
@@ -39,7 +39,7 @@ async function lastSections(tx: Transaction, uid: string, kind: string) {
 }
 
 /** Bu haftanın planını döndürür; yoksa (veya regenerate ise) oluşturur. */
-export async function ensurePlan(tx: Transaction, uid: string, regenerate = false) {
+export async function ensurePlan(tx: Tx, uid: string, regenerate = false) {
   const { monday, weekIndex } = thisWeek();
   let plan = (
     await tx.query<{ id: string }>("select id from public.study_plans where student_id = $1 and week_start = $2", [uid, monday])

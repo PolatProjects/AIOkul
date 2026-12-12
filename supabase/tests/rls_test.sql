@@ -6,6 +6,8 @@ create table auth.users (id uuid primary key);
 create function auth.uid() returns uuid language sql stable as
   $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 create role authenticated;
+create role anon;
+alter table auth.users add column email text, add column raw_user_meta_data jsonb;
 \i supabase/migrations/0001_cok_kiracili_sema.sql
 \i supabase/migrations/0002_dersler.sql
 \i supabase/migrations/0003_ogrenci_ayarlari.sql
@@ -14,6 +16,7 @@ create role authenticated;
 \i supabase/migrations/0006_ai_anahtarlari.sql
 \i supabase/migrations/0007_tum_siniflar.sql
 \i supabase/migrations/0008_canli_kamera.sql
+\i supabase/migrations/0009_kimlik_ve_roller.sql
 grant usage on schema public, auth to authenticated;
 grant all on all tables in schema public to authenticated;
 grant execute on all functions in schema public, auth to authenticated;
@@ -403,6 +406,225 @@ do $$ begin
   exception when others then insert into r values ('baskasi adina kamera oturumu yazamaz', true);
   end;
 end $$;
+
+-- ===== Kimlik ve roller =====
+reset role;
+insert into auth.users (id, email, raw_user_meta_data) values
+ ('00000000-0000-0000-0000-000000000101', 'yeni@ornek.com', '{"account_type":"ogrenci","full_name":"Yeni Öğrenci","birth_year":"2014","grade":"6","terms":"true"}'),
+ ('00000000-0000-0000-0000-000000000102', 'sahte@ornek.com', '{"account_type":"superadmin","full_name":"Sahte","role":"okul_yoneticisi"}'),
+ ('00000000-0000-0000-0000-000000000103', 'veli@ornek.com', '{"account_type":"veli","full_name":"Veli"}'),
+ ('00000000-0000-0000-0000-000000000104', 'mudur@ornek.com', '{"account_type":"kurum","full_name":"Müdür"}'),
+ ('00000000-0000-0000-0000-000000000105', 'ogretmen@ornek.com', '{"account_type":"ogretmen","full_name":"Öğretmen"}'),
+ ('00000000-0000-0000-0000-000000000106', 'baskasi@ornek.com', '{"account_type":"ogretmen","full_name":"Başkası"}'),
+ ('00000000-0000-0000-0000-000000000110', 'admin@ornek.com', '{"account_type":"kurum","full_name":"Süper Admin"}'),
+ ('00000000-0000-0000-0000-000000000111', 'destek@ornek.com', '{"account_type":"kurum","full_name":"Destek"}');
+insert into r select 'kayit: ogrenci profili acilir', count(*) = 1 from public.profiles where id = '00000000-0000-0000-0000-000000000101' and account_type = 'ogrenci' and birth_year = 2014 and terms_accepted_at is not null;
+insert into r select 'kayit: ogrenciye kisisel alan', count(*) = 1 from public.memberships m join public.tenants t on t.id = m.tenant_id where m.user_id = '00000000-0000-0000-0000-000000000101' and t.kind = 'kisisel' and m.role = 'ogrenci';
+insert into r select 'kayit: sinif ayari 6', grade = 6 from public.student_settings where student_id = '00000000-0000-0000-0000-000000000101';
+insert into r select 'kayit: sahte rol yetki vermez', (select account_type from public.profiles where id = '00000000-0000-0000-0000-000000000102') = 'ogrenci'
+  and not exists (select 1 from public.platform_staff where user_id = '00000000-0000-0000-0000-000000000102')
+  and not exists (select 1 from public.memberships where user_id = '00000000-0000-0000-0000-000000000102' and role <> 'ogrenci');
+insert into r select 'kayit: veliye uyelik acilmaz', not exists (select 1 from public.memberships where user_id = '00000000-0000-0000-0000-000000000103');
+select public.make_first_superadmin('admin@ornek.com');
+do $$ begin
+  begin
+    perform public.make_first_superadmin('destek@ornek.com');
+    insert into r values ('ikinci ilk-superadmin olamaz', false);
+  exception when others then insert into r values ('ikinci ilk-superadmin olamaz', true);
+  end;
+end $$;
+set role authenticated;
+create function pg_temp.jwt(u text, e text, aal text) returns void language sql as
+  $$ select set_config('request.jwt.claim.sub', u, false), set_config('request.jwt.claims', json_build_object('sub', u, 'email', e, 'aal', aal)::text, false) $$;
+
+-- Hesap türü değiştirilemez
+select pg_temp.jwt('00000000-0000-0000-0000-000000000103', 'veli@ornek.com', 'aal1');
+update public.profiles set account_type = 'kurum', full_name = 'Veli Yeni' where id = auth.uid();
+insert into r select 'kullanici hesap turunu degistiremez', account_type = 'veli' and full_name = 'Veli Yeni' from public.profiles where id = auth.uid();
+select pg_temp.jwt('00000000-0000-0000-0000-000000000101', 'yeni@ornek.com', 'aal1');
+update public.profiles set birth_year = 1990 where id = auth.uid();
+insert into r select 'ogrenci dogum yilini degistirip veli iznini atlayamaz', birth_year = 2014 from public.profiles where id = auth.uid();
+
+-- Okul başvurusu
+select pg_temp.jwt('00000000-0000-0000-0000-000000000104', 'mudur@ornek.com', 'aal1');
+select public.submit_application('okul', 'Yeni Ortaokul', 'İzmir', '123456', '', '') as app \gset
+insert into r select 'basvuran kendi basvurusunu gorur', count(*) = 1 from public.tenant_applications;
+do $$ begin
+  begin
+    perform public.submit_application('okul', 'İkinci', '', '', '', '');
+    insert into r values ('ikinci bekleyen basvuru olmaz', false);
+  exception when others then insert into r values ('ikinci bekleyen basvuru olmaz', true);
+  end;
+end $$;
+select pg_temp.jwt('00000000-0000-0000-0000-000000000106', 'baskasi@ornek.com', 'aal1');
+insert into r select 'baskasi basvuruyu goremez', count(*) = 0 from public.tenant_applications;
+do $$ begin
+  begin
+    perform public.decide_application((select id from public.tenant_applications limit 1), true, '');
+    insert into r values ('yetkisiz basvuru onaylayamaz', false);
+  exception when others then insert into r values ('yetkisiz basvuru onaylayamaz', true);
+  end;
+end $$;
+-- Süper admin iki adımlı doğrulama olmadan yetkisiz
+select pg_temp.jwt('00000000-0000-0000-0000-000000000110', 'admin@ornek.com', 'aal1');
+insert into r select 'superadmin aal1 iken yetkisiz', not public.is_platform_admin();
+insert into r select 'superadmin aal1 iken basvuruyu goremez', count(*) = 0 from public.tenant_applications;
+select pg_temp.jwt('00000000-0000-0000-0000-000000000110', 'admin@ornek.com', 'aal2');
+insert into r select 'superadmin aal2 ile yetkili', public.is_platform_admin();
+select public.decide_application(:'app', true, 'MEB kodu doğrulandı') as yeni_okul \gset
+insert into r select 'onayda okul acilir ve katilim kodu uretilir', kind = 'okul' and join_code is not null from public.tenants where id = :'yeni_okul';
+select pg_temp.jwt('00000000-0000-0000-0000-000000000104', 'mudur@ornek.com', 'aal1');
+insert into r select 'basvuran okul yoneticisi olur', public.has_role(:'yeni_okul', array['okul_yoneticisi']);
+
+-- Davetler
+select public.create_invitation(:'yeni_okul', 'ogretmen', '') as tok \gset
+select public.create_invitation(:'yeni_okul', 'rehberlik', 'ogretmen@ornek.com') as tok2 \gset
+do $$ begin
+  begin
+    perform public.create_invitation(null, 'destek', '');
+    insert into r values ('okul yoneticisi calisan daveti olusturamaz', false);
+  exception when others then insert into r values ('okul yoneticisi calisan daveti olusturamaz', true);
+  end;
+  begin
+    perform public.create_invitation('10000000-0000-0000-0000-000000000001', 'ogretmen', '');
+    insert into r values ('baska okula davet olusturamaz', false);
+  exception when others then insert into r values ('baska okula davet olusturamaz', true);
+  end;
+  begin
+    perform public.create_invitation((select tenant_id from public.memberships where user_id = auth.uid() and role = 'okul_yoneticisi'), 'yayin_editoru', '');
+    insert into r values ('okula yayinevi rolu davet edilemez', false);
+  exception when others then insert into r values ('okula yayinevi rolu davet edilemez', true);
+  end;
+end $$;
+insert into r select 'yonetici davetlerini gorur', count(*) = 2 from public.invitations;
+select pg_temp.jwt('00000000-0000-0000-0000-000000000106', 'baskasi@ornek.com', 'aal1');
+insert into r select 'baskasi davet listesini goremez', count(*) = 0 from public.invitations;
+insert into r select 'davet bilgisi token ile gorunur', state = 'gecerli' and role = 'ogretmen' from public.invitation_info(:'tok');
+do $$ begin
+  begin
+    perform public.accept_invitation(current_setting('x.tok2', true));
+  exception when others then null;
+  end;
+end $$;
+select set_config('x.tok2', :'tok2', false);
+do $$ begin
+  begin
+    perform public.accept_invitation(current_setting('x.tok2'));
+    insert into r values ('baska e-postaya ait davet kabul edilemez', false);
+  exception when others then insert into r values ('baska e-postaya ait davet kabul edilemez', true);
+  end;
+end $$;
+select pg_temp.jwt('00000000-0000-0000-0000-000000000105', 'ogretmen@ornek.com', 'aal1');
+select public.accept_invitation(:'tok');
+select public.accept_invitation(:'tok2');
+insert into r select 'davetle ogretmen olunur', public.has_role(:'yeni_okul', array['ogretmen']) and public.has_role(:'yeni_okul', array['rehberlik']);
+do $$ begin
+  begin
+    perform public.create_invitation((select tenant_id from public.memberships where user_id = auth.uid() limit 1), 'okul_yoneticisi', '');
+    insert into r values ('ogretmen yonetici daveti olusturamaz', false);
+  exception when others then insert into r values ('ogretmen yonetici daveti olusturamaz', true);
+  end;
+end $$;
+select pg_temp.jwt('00000000-0000-0000-0000-000000000106', 'baskasi@ornek.com', 'aal1');
+select set_config('x.tok', :'tok', false);
+do $$ begin
+  begin
+    perform public.accept_invitation(current_setting('x.tok'));
+    insert into r values ('kullanilmis davet tekrar kullanilamaz', false);
+  exception when others then insert into r values ('kullanilmis davet tekrar kullanilamaz', true);
+  end;
+end $$;
+
+-- Üyelik: yönetici doğrudan üye ekleyemez, rol değiştiremez; durdurabilir
+select pg_temp.jwt('00000000-0000-0000-0000-000000000104', 'mudur@ornek.com', 'aal1');
+do $$ begin
+  begin
+    insert into public.memberships (tenant_id, user_id, role)
+    select tenant_id, '00000000-0000-0000-0000-000000000106', 'okul_yoneticisi' from public.memberships where user_id = auth.uid() and role = 'okul_yoneticisi';
+    insert into r values ('yonetici dogrudan uye ekleyemez', false);
+  exception when others then insert into r values ('yonetici dogrudan uye ekleyemez', true);
+  end;
+  begin
+    update public.memberships set role = 'okul_yoneticisi' where user_id = '00000000-0000-0000-0000-000000000105' and role = 'ogretmen';
+    insert into r values ('yonetici rol degistiremez', false);
+  exception when others then insert into r values ('yonetici rol degistiremez', true);
+  end;
+end $$;
+update public.memberships set active = false where user_id = '00000000-0000-0000-0000-000000000105' and role = 'rehberlik';
+insert into r select 'yonetici uyeligi durdurur', not active from public.memberships where user_id = '00000000-0000-0000-0000-000000000105' and role = 'rehberlik';
+select pg_temp.jwt('00000000-0000-0000-0000-000000000105', 'ogretmen@ornek.com', 'aal1');
+do $$ begin
+  begin
+    update public.memberships set active = true where user_id = auth.uid();
+  exception when others then null;
+  end;
+end $$;
+insert into r select 'ogretmen kendi uyeligini acamaz', not active from public.memberships where user_id = auth.uid() and role = 'rehberlik';
+
+-- İşlem kaydı
+select pg_temp.jwt('00000000-0000-0000-0000-000000000104', 'mudur@ornek.com', 'aal1');
+insert into r select 'okul yoneticisi kendi okulunun islem kaydini gorur', count(*) >= 3 from public.audit_log where tenant_id = :'yeni_okul';
+select pg_temp.jwt('00000000-0000-0000-0000-000000000105', 'ogretmen@ornek.com', 'aal1');
+insert into r select 'ogretmen islem kaydini goremez', count(*) = 0 from public.audit_log;
+do $$ begin
+  begin
+    insert into public.audit_log (action) values ('sahte');
+    insert into r values ('islem kaydina elle yazilamaz', false);
+  exception when others then insert into r values ('islem kaydina elle yazilamaz', true);
+  end;
+end $$;
+
+-- Platform çalışanı daveti
+select pg_temp.jwt('00000000-0000-0000-0000-000000000110', 'admin@ornek.com', 'aal2');
+do $$ begin
+  begin
+    perform public.create_invitation(null, 'destek', '');
+    insert into r values ('calisan daveti e-postasiz olusturulamaz', false);
+  exception when others then insert into r values ('calisan daveti e-postasiz olusturulamaz', true);
+  end;
+end $$;
+select public.create_invitation(null, 'destek', 'destek@ornek.com') as stok \gset
+insert into r select 'superadmin tum islem kaydini gorur', count(*) >= 5 from public.audit_log;
+select pg_temp.jwt('00000000-0000-0000-0000-000000000111', 'destek@ornek.com', 'aal1');
+select public.accept_invitation(:'stok');
+insert into r select 'destek aal1 iken kurumlari goremez', count(*) = 0 from public.tenants where id = :'yeni_okul';
+select pg_temp.jwt('00000000-0000-0000-0000-000000000111', 'destek@ornek.com', 'aal2');
+insert into r select 'destek aal2 ile kurumlari gorur', count(*) = 1 from public.tenants where id = :'yeni_okul';
+insert into r select 'destek superadmin degildir', not public.is_platform_admin();
+insert into r select 'destek ogrenme verisini goremez', count(*) = 0 from public.exams;
+do $$ begin
+  begin
+    perform public.decide_application(gen_random_uuid(), true, '');
+    insert into r values ('destek basvuru onaylayamaz', false);
+  exception when others then insert into r values ('destek basvuru onaylayamaz', true);
+  end;
+end $$;
+
+-- Koç kodu
+select pg_temp.jwt('00000000-0000-0000-0000-000000000101', 'yeni@ornek.com', 'aal1');
+insert into public.guardian_invites (code, student_id, kind) values ('KOC123', auth.uid(), 'koc');
+select pg_temp.jwt('00000000-0000-0000-0000-000000000105', 'ogretmen@ornek.com', 'aal1');
+select public.accept_guardian_invite('koc123');
+insert into r select 'koc kodla ogrenciye baglanir', count(*) = 1 from public.coachings where student_id = '00000000-0000-0000-0000-000000000101';
+
+-- Anonim erişim yok
+grant insert on r to anon;
+reset role;
+set role anon;
+do $$ begin
+  begin
+    perform 1 from public.profiles limit 1;
+    insert into r values ('anonim tablo okuyamaz', false);
+  exception when insufficient_privilege then insert into r values ('anonim tablo okuyamaz', true);
+  end;
+  begin
+    perform public.join_school('PILOT1');
+    insert into r values ('anonim fonksiyon calistiramaz', false);
+  exception when insufficient_privilege then insert into r values ('anonim fonksiyon calistiramaz', true);
+  end;
+end $$;
+reset role;
+set role authenticated;
 
 select test, case when ok then 'GECTI' else 'KALDI' end as sonuc from r;
 select count(*) filter (where not ok) as kalan from r \gset

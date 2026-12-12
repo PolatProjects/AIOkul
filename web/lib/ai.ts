@@ -1,7 +1,7 @@
 // Claude API bağlantısı. Yalnızca sunucuda çalışır; anahtar web/.env.local içindeki
 // ANTHROPIC_API_KEY'den okunur ve tarayıcıya hiç gönderilmez.
 import Anthropic from "@anthropic-ai/sdk";
-import type { Transaction } from "@electric-sql/pglite";
+import type { Tx } from "@/lib/db";
 import { AREAS, SUBJECTS, gradeLabel, targetExam, type Area } from "./curriculum";
 import { loadSettings } from "./student";
 import { asUser } from "./db";
@@ -87,7 +87,7 @@ export function friendlyError(e: unknown): string {
 }
 
 /** AI öğretmene verilecek öğrenci özeti: alan, hedef, son deneme, zayıf konular, hata profili. */
-export async function studentContext(tx: Transaction, uid: string): Promise<string> {
+export async function studentContext(tx: Tx, uid: string): Promise<string> {
   const s = await loadSettings(tx, uid);
   const exam = await tx.query<{ name: string; taken_on: string; sec: string; questions: number; net: string }>(
     `select e.name, e.taken_on::text, s.name as sec, s.questions, s.net::text
@@ -265,7 +265,7 @@ export type Gate = "ok" | "anahtar_yok" | "veli_izni" | "veli_kamera" | "ogrenci
  * Anahtar önceliği veritabanındaki resolve_ai_key() fonksiyonunda; hiçbiri yoksa platform anahtarı (.env.local).
  */
 export async function aiGate(
-  tx: Transaction,
+  tx: Tx,
   uid: string,
   opts: { studentOnly?: boolean; camera?: boolean } = { studentOnly: true },
 ): Promise<{ gate: Gate; ctx?: AiCtx }> {

@@ -6,8 +6,10 @@ import { revalidatePath } from "next/cache";
 import { asUser } from "@/lib/db";
 import { COOKIE, requireUser } from "@/lib/session";
 import { EXAM_SECTIONS } from "@/lib/curriculum";
+import { SUPABASE } from "@/lib/mode";
 
 export async function login(formData: FormData) {
+  if (SUPABASE) return; // Gerçek hesaplarda örnek kişiyle giriş kapalı.
   const id = String(formData.get("id") ?? "");
   if (!/^[0-9a-f-]{36}$/.test(id)) return;
   (await cookies()).set(COOKIE, id, { httpOnly: true, sameSite: "lax", path: "/" });
@@ -20,6 +22,11 @@ export async function login(formData: FormData) {
 }
 
 export async function logout() {
+  if (SUPABASE) {
+    const { supabaseServer } = await import("@/lib/supabase/server");
+    await (await supabaseServer()).auth.signOut();
+    redirect("/giris");
+  }
   (await cookies()).delete(COOKIE);
   redirect("/");
 }

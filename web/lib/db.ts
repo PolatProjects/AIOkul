@@ -1,7 +1,11 @@
-// Geçici geliştirme veritabanı: gömülü PostgreSQL (PGlite).
-// Supabase'in auth şemasını taklit eder, supabase/migrations dosyalarını aynen uygular,
-// her isteği giriş yapan kişi olarak ve RLS açıkken çalıştırır.
-import { PGlite, type Transaction } from "@electric-sql/pglite";
+// Veritabanı erişimi. İki çalışma biçimi var:
+// * Supabase (.env.local'de NEXT_PUBLIC_SUPABASE_URL ve DATABASE_URL varsa): gerçek veritabanına bağlanır.
+//   Her sorgu, oturumu doğrulanmış kişinin JWT bilgileriyle "authenticated" rolünde ve RLS açıkken çalışır.
+// * Demo (Supabase ayarı yoksa): gömülü PostgreSQL (PGlite). Supabase'in auth şemasını taklit eder,
+//   supabase/migrations dosyalarını aynen uygular, örnek kişilerle çalışır.
+import { PGlite } from "@electric-sql/pglite";
+import postgres from "postgres";
+import { SUPABASE } from "./mode";
 import { mkdirSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 
@@ -11,6 +15,8 @@ const DATA_DIR = path.join(process.cwd(), ".data", "pglite");
 const AUTH_STUB = `
 create schema if not exists auth;
 create table if not exists auth.users (id uuid primary key);
+alter table auth.users add column if not exists email text;
+alter table auth.users add column if not exists raw_user_meta_data jsonb;
 create or replace function auth.uid() returns uuid language sql stable as
   $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 do $$ begin create role authenticated; exception when duplicate_object then null; end $$;
@@ -20,6 +26,13 @@ const GRANTS = `
 grant usage on schema public, auth to authenticated;
 grant all on all tables in schema public to authenticated;
 grant execute on all functions in schema public, auth to authenticated;
+do $$ begin
+  if to_regprocedure('public.handle_new_user()') is not null then
+    revoke execute on function public.handle_new_user() from authenticated;
+    revoke execute on function public.make_first_superadmin(text) from authenticated;
+    revoke execute on function public.audit(text, uuid, text, jsonb) from authenticated;
+  end if;
+end $$;
 `;
 
 declare global {
@@ -75,12 +88,62 @@ export function getDb(): Promise<PGlite> {
   return globalThis.__aiokulDb;
 }
 
+/** İki çalışma biçiminde de aynı olan sorgu arayüzü. */
+export type Tx = {
+  query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: T[]; affectedRows: number }>;
+};
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __aiokulPg: postgres.Sql | undefined;
+}
+
+function pg() {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL tanımlı değil (.env.local). Supabase > Connect > Transaction pooler adresini girin.");
+  // Supabase bağlantı havuzu (transaction modu) hazırlanmış sorguları desteklemez: prepare: false.
+  globalThis.__aiokulPg ??= postgres(url, { prepare: false, max: 5, idle_timeout: 20, ssl: "require" });
+  return globalThis.__aiokulPg;
+}
+
+/** Supabase modunda JWT bilgileri; doğrulanmış oturum yoksa yalnızca kimlik ve iki adımsız seviye. */
+async function claimsFor(userId: string): Promise<Record<string, unknown>> {
+  try {
+    const { currentClaims } = await import("./supabase/server");
+    const c = await currentClaims();
+    if (c?.sub === userId) return c;
+  } catch {
+    // İstek dışında (ör. akış bittikten sonra harcama kaydı) çağrıldı.
+  }
+  return { sub: userId, role: "authenticated", aal: "aal1" };
+}
+
 /** Sorguları verilen kişi olarak, RLS kurallarıyla çalıştırır. */
-export async function asUser<T>(userId: string, fn: (tx: Transaction) => Promise<T>): Promise<T> {
+export async function asUser<T>(userId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  if (SUPABASE) {
+    const claims = JSON.stringify(await claimsFor(userId));
+    return (await pg().begin(async (sql) => {
+      await sql`select set_config('request.jwt.claims', ${claims}, true), set_config('request.jwt.claim.sub', ${userId}, true)`;
+      await sql`set local role authenticated`;
+      const tx: Tx = {
+        async query<R>(text: string, params: unknown[] = []) {
+          const res = await sql.unsafe(text, params as never[]);
+          return { rows: res as unknown as R[], affectedRows: res.count ?? 0 };
+        },
+      };
+      return fn(tx);
+    })) as T;
+  }
   const db = await getDb();
-  return db.transaction(async (tx) => {
-    await tx.exec("set local role authenticated");
-    await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [userId]);
+  return db.transaction(async (t) => {
+    await t.exec("set local role authenticated");
+    await t.query("select set_config('request.jwt.claim.sub', $1, true)", [userId]);
+    const tx: Tx = {
+      async query<R>(text: string, params: unknown[] = []) {
+        const res = await t.query<R>(text, params);
+        return { rows: res.rows, affectedRows: res.affectedRows ?? 0 };
+      },
+    };
     return fn(tx);
   });
 }

@@ -1,12 +1,16 @@
 import { redirect } from "next/navigation";
 import { demoPeople } from "@/lib/db";
 import { currentUserId } from "@/lib/session";
+import { SUPABASE } from "@/lib/mode";
+import { landingFor } from "@/lib/landing";
 import { login } from "./actions";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  if (await currentUserId()) redirect("/panel");
+  const uid = await currentUserId();
+  if (SUPABASE) redirect(uid ? await landingFor(uid) : "/giris");
+  if (uid) redirect("/panel");
   const people = await demoPeople();
   return (
     <>

@@ -24,10 +24,14 @@ bash supabase/tests/run.sh
 
 Test (65 kontrol); öğrencinin, velinin, okul yöneticisinin, öğretmenlerin, yayınevinin ve bağımsız öğretmenin neyi görüp neyi göremediğini; soru cevaplarının çözüm bitmeden gizli kaldığını, puanı öğrencinin değiştiremediğini, ücretli testin satın almadan çözülemediğini ve AI anahtarlarının kimde görünür olduğunu kontrol eder.
 
+## Gerçek kayıt ve giriş (Supabase)
+
+`web/.env.local` içinde Supabase ayarları varsa uygulama gerçek hesaplarla (kayıt, giriş, e-posta doğrulama, şifremi unuttum, iki adımlı doğrulama, davet ve kurum başvurusu) çalışır; yoksa örnek kişilerle açılır. Kurulum: [docs/supabase-kurulum.md](docs/supabase-kurulum.md).
+
 ## Sıradaki adımlar
 
-1. Supabase projesi ve gerçek giriş (şimdilik geçici veritabanı ve örnek kişiler).
-2. Gerçek ödeme sağlayıcısı (test satışı ve özel ders; şimdilik demo).
-3. Expo mobil uygulama: kamera ile canlı çözüm takibi.
-4. Öğretmenin dijital AI kopyası ve canlı ders (görüntülü görüşme).
-5. Dünya kampüsü (moderasyonlu öğrenci topluluğu).
+1. Gerçek ödeme sağlayıcısı (test satışı ve özel ders; şimdilik demo).
+2. Expo mobil uygulama: kamera ile canlı çözüm takibi.
+3. Öğretmenin dijital AI kopyası ve canlı ders (görüntülü görüşme).
+4. Dünya kampüsü (moderasyonlu öğrenci topluluğu).
+5. Yayınevleri için kitap satışı (şimdilik yalnızca test satışı var).

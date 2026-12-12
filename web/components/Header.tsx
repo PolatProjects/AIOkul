@@ -2,7 +2,7 @@ import Link from "next/link";
 import { logout } from "@/app/actions";
 import type { HeadInfo } from "@/lib/context";
 
-export function Header({ head, active }: { head: Pick<HeadInfo, "name" | "sub" | "nav">; active: string }) {
+export function Header({ head, active }: { head: Pick<HeadInfo, "name" | "sub" | "nav"> & { supabase?: boolean }; active: string }) {
   return (
     <header className="top">
       <div className="wrap">
@@ -12,7 +12,7 @@ export function Header({ head, active }: { head: Pick<HeadInfo, "name" | "sub" |
             <p>{head.sub}</p>
           </div>
           <form action={logout}>
-            <button>Kişi değiştir</button>
+            <button>{head.supabase ? "Çıkış" : "Kişi değiştir"}</button>
           </form>
         </div>
         <nav className="nav">
