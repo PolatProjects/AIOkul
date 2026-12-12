@@ -17,6 +17,7 @@ alter table auth.users add column email text, add column raw_user_meta_data json
 \i supabase/migrations/0007_tum_siniflar.sql
 \i supabase/migrations/0008_canli_kamera.sql
 \i supabase/migrations/0009_kimlik_ve_roller.sql
+\i supabase/migrations/0010_yetki_verileri.sql
 grant usage on schema public, auth to authenticated;
 grant all on all tables in schema public to authenticated;
 grant execute on all functions in schema public, auth to authenticated;
