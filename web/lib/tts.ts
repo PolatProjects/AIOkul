@@ -61,9 +61,21 @@ export async function synth(text: string, voiceId: string, ctx: { previous?: str
   });
   if (!r.ok) {
     const detail = await r.text().catch(() => "");
-    if (r.status === 401) throw new Error("ElevenLabs anahtarı geçersiz.");
-    if (r.status === 402 || /quota|credits/i.test(detail)) throw new Error("ElevenLabs kredisi bitti.");
-    throw new Error(`Ses üretilemedi (${r.status}).`);
+    // ElevenLabs hatayı {"detail":{"status":"...","message":"..."}} biçiminde döner.
+    let code = "";
+    let msg = detail;
+    try {
+      const d = JSON.parse(detail).detail;
+      code = String(d?.status ?? d?.code ?? "");
+      msg = String(d?.message ?? detail);
+    } catch {
+      // düz metin
+    }
+    const all = `${code} ${msg}`;
+    if (/free.?user|library voice|paid.?plan|upgrade/i.test(all)) throw new Error("Bu ses ücretsiz planda API ile kullanılamıyor; listeden başka bir ses seç (ElevenLabs'in kendi hazır sesleri ücretsiz planda çalışır).");
+    if (/quota_exceeded|insufficient|not enough credits|credit/i.test(all)) throw new Error("ElevenLabs kredisi yetmiyor (anahtarın kredi sınırı da dolmuş olabilir).");
+    if (r.status === 401) throw new Error(`ElevenLabs anahtarı reddetti: ${msg.slice(0, 160)}`);
+    throw new Error(`Ses üretilemedi (${r.status}): ${msg.slice(0, 160)}`);
   }
   const audio = Buffer.from(await r.arrayBuffer());
   await mkdir(CACHE, { recursive: true });
