@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { BoardItem, PlanContent } from "@/lib/lesson-plan";
 import { speakTr, stopSpeaking, useTurkishVoice, voiceLabel } from "@/lib/voice";
+import { BROWSER, prefetchServer, speakServer, stopServer, useServerVoice } from "@/lib/server-voice";
 
 const LETTERS = "ABCDE";
 
@@ -72,6 +73,8 @@ export function Player({ teacher, subject, topic, content, nextHref }: { teacher
   const [ending, setEnding] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const tts = useTurkishVoice();
+  const nat = useServerVoice();
+  const [natErr, setNatErr] = useState<string | null>(null);
   const token = useRef(0); // eski konuşmaların bitiş olayları yok sayılır
   const boardEnd = useRef<HTMLDivElement>(null);
 
@@ -82,9 +85,22 @@ export function Player({ teacher, subject, topic, content, nextHref }: { teacher
   const speak = useCallback(
     (text: string, then?: () => void) => {
       const my = ++token.current;
-      speakTr(text, tts.voice, { rate, onEnd: () => my === token.current && then?.() });
+      const done = () => my === token.current && then?.();
+      if (nat.active) {
+        speakServer(text, nat.chosen, {
+          rate,
+          onEnd: done,
+          onFail: (m) => {
+            if (my !== token.current) return;
+            setNatErr(m);
+            speakTr(text, tts.voice, { rate, onEnd: done });
+          },
+        });
+      } else {
+        speakTr(text, tts.voice, { rate, onEnd: done });
+      }
     },
-    [tts.voice, rate],
+    [tts.voice, rate, nat.active, nat.chosen],
   );
 
   // Oynatılırken adımı seslendir; soru adımı değilse bitince sonrakine geç.
@@ -96,20 +112,24 @@ export function Player({ teacher, subject, topic, content, nextHref }: { teacher
       if (step.kind !== "soru" && !last) setIdx((i) => i + 1);
       if (step.kind !== "soru" && last) setPlaying(false);
     });
+    // Sonraki adımın sesini önceden hazırla; geçişte bekleme olmasın.
+    if (nat.active && steps[idx + 1]) prefetchServer(steps[idx + 1].say, nat.chosen);
     boardEnd.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idx, playing, asking]);
 
-  useEffect(() => () => stopSpeaking(), []);
+  useEffect(() => () => { stopSpeaking(); stopServer(); }, []);
 
   function pause() {
     token.current++;
     stopSpeaking();
+    stopServer();
     setPlaying(false);
   }
   function go(i: number) {
     token.current++;
     stopSpeaking();
+    stopServer();
     setIdx(Math.max(0, Math.min(steps.length - 1, i)));
     setSpoken(!playing);
   }
@@ -265,7 +285,16 @@ export function Player({ teacher, subject, topic, content, nextHref }: { teacher
           <button className="p" style={{ marginTop: 8 }} onClick={() => go(idx + 1)}>Derse devam</button>
         )}
         <div className="row small" style={{ marginTop: 10 }}>
-          {tts.voices.length > 0 && (
+          {nat.available && (
+            <label>
+              Öğretmen sesi
+              <select value={nat.chosen} onChange={(e) => { setNatErr(null); nat.choose(e.target.value); }}>
+                {nat.voices.map((v) => <option key={v.id} value={v.id}>{v.name}{v.note ? ` (${v.note})` : ""}</option>)}
+                <option value={BROWSER}>Tarayıcı sesi (ücretsiz)</option>
+              </select>
+            </label>
+          )}
+          {tts.voices.length > 0 && !nat.active && (
             <label>
               Ses
               <select value={tts.chosen} onChange={(e) => tts.choose(e.target.value)}>
@@ -282,8 +311,10 @@ export function Player({ teacher, subject, topic, content, nextHref }: { teacher
             </select>
           </label>
         </div>
-        {tts.voices.length === 0 && <p className="muted small">Bu tarayıcıda Türkçe ses yok; anlatımı yazılı takip edebilirsin. Sesli dinlemek için Microsoft Edge veya Chrome kullan.</p>}
-        {tts.voices.length > 0 && !tts.natural && <p className="muted small">Daha doğal bir ses için Microsoft Edge&apos;de “Emel” veya “Ahmet” sesini seç.</p>}
+        {natErr && <p className="muted small">⚠ Doğal ses: {natErr} Tarayıcı sesiyle devam ediliyor.</p>}
+        {nat.active && <p className="muted small">Doğal ses ElevenLabs ile üretilir; aynı ders ikinci kez dinlenince ücret çıkmaz.</p>}
+        {!nat.active && tts.voices.length === 0 && <p className="muted small">Bu tarayıcıda Türkçe ses yok; anlatımı yazılı takip edebilirsin. Sesli dinlemek için Microsoft Edge veya Chrome kullan.</p>}
+        {!nat.active && tts.voices.length > 0 && !tts.natural && <p className="muted small">Daha doğal bir ses için Microsoft Edge&apos;de “Emel” veya “Ahmet” sesini seç.</p>}
 
         <hr />
         {asking ? (
@@ -291,7 +322,7 @@ export function Player({ teacher, subject, topic, content, nextHref }: { teacher
             <textarea value={q} onChange={(e) => setQ(e.target.value)} rows={2} maxLength={1000} placeholder="Takıldığın yeri sor…" autoFocus />
             <div className="row" style={{ marginTop: 6 }}>
               <button className="p" onClick={ask} disabled={qBusy || !q.trim()}>{qBusy ? "Cevaplıyor…" : "Sor"}</button>
-              <button onClick={() => { setAsking(false); setReply(""); token.current++; stopSpeaking(); }}>Derse dön</button>
+              <button onClick={() => { setAsking(false); setReply(""); token.current++; stopSpeaking(); stopServer(); }}>Derse dön</button>
             </div>
             {reply && <div className="bubble assistant" style={{ marginTop: 8 }}>{reply}</div>}
           </div>
