@@ -104,6 +104,9 @@ function pg() {
   if (!/^postgres(ql)?:\/\/.+@.+:\d+\//.test(url) || url.includes("[YOUR-PASSWORD]")) {
     throw new Error("DATABASE_URL hatalı (.env.local). Supabase > Connect > Transaction pooler adresini kopyalayın ve [YOUR-PASSWORD] yerine veritabanı şifrenizi yazın.");
   }
+  if (/@db\.[a-z0-9]+\.supabase\.co/.test(url)) {
+    throw new Error("DATABASE_URL'de 'Direct connection' adresi var; bu adres çoğu ev internetinde çalışmaz. Supabase > Connect > Method: Transaction pooler adresini kullanın (pooler.supabase.com:6543 içerir).");
+  }
   // Supabase bağlantı havuzu (transaction modu) hazırlanmış sorguları desteklemez: prepare: false.
   globalThis.__aiokulPg ??= postgres(url, { prepare: false, max: 5, idle_timeout: 20, ssl: "require" });
   return globalThis.__aiokulPg;
