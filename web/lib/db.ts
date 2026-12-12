@@ -129,15 +129,19 @@ export async function asUser<T>(userId: string, fn: (tx: Tx) => Promise<T>): Pro
   if (SUPABASE) {
     const claims = JSON.stringify(await claimsFor(userId));
     return (await pg().begin(async (sql) => {
-      await sql`select set_config('request.jwt.claims', ${claims}, true), set_config('request.jwt.claim.sub', ${userId}, true)`;
-      await sql`set local role authenticated`;
+      // Kimlik ve rol tek sorguda (set_config('role', ..., true) = set local role). Beklemeden gönderilir:
+      // aynı bağlantıda sıra korunduğu için sonraki sorgular bundan sonra çalışır, bir gidiş-dönüş kazanılır.
+      const setup = sql`select set_config('request.jwt.claims', ${claims}, true), set_config('request.jwt.claim.sub', ${userId}, true), set_config('role', 'authenticated', true)`;
+      setup.catch(() => {});
       const tx: Tx = {
         async query<R>(text: string, params: unknown[] = []) {
           const res = await sql.unsafe(text, params as never[]);
           return { rows: res as unknown as R[], affectedRows: res.count ?? 0 };
         },
       };
-      return fn(tx);
+      const out = await fn(tx);
+      await setup;
+      return out;
     })) as T;
   }
   const db = await getDb();

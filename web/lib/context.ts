@@ -20,19 +20,23 @@ const STUDENT_NAV: [string, string][] = [
 export type HeadInfo = Awaited<ReturnType<typeof headerInfo>>;
 
 export async function headerInfo(tx: Tx, uid: string) {
-  const me = (await tx.query<{ full_name: string }>("select full_name from public.profiles where id = $1", [uid])).rows[0];
-  const admin = (await tx.query<{ a: boolean }>("select public.is_platform_admin() as a")).rows[0].a;
-  const roles = (
-    await tx.query<{ role: string; tenant: string; kind: string }>(
+  // Bağımsız sorgular aynı anda gönderilir (Supabase'te tek gidiş-dönüşte biter).
+  const [meR, adminR, rolesR, teacherR, staffR] = await Promise.all([
+    tx.query<{ full_name: string }>("select full_name from public.profiles where id = $1", [uid]),
+    tx.query<{ a: boolean }>("select public.is_platform_admin() as a"),
+    tx.query<{ role: string; tenant: string; kind: string }>(
       `select m.role, t.name as tenant, t.kind from public.memberships m
        join public.tenants t on t.id = m.tenant_id where m.user_id = $1 and m.active order by t.kind desc, t.name`,
       [uid],
-    )
-  ).rows;
-  const teacher = (
-    await tx.query<{ t: boolean }>("select exists (select 1 from public.teacher_profiles where user_id = $1) as t", [uid])
-  ).rows[0].t;
-  const staff = (await tx.query<{ role: string }>("select role from public.platform_staff where user_id = $1", [uid])).rows[0]?.role ?? null;
+    ),
+    tx.query<{ t: boolean }>("select exists (select 1 from public.teacher_profiles where user_id = $1) as t", [uid]),
+    tx.query<{ role: string }>("select role from public.platform_staff where user_id = $1", [uid]),
+  ]);
+  const me = meR.rows[0];
+  const admin = adminR.rows[0].a;
+  const roles = rolesR.rows;
+  const teacher = teacherR.rows[0].t;
+  const staff = staffR.rows[0]?.role ?? null;
   const student = roles.some((r) => r.role === "ogrenci");
   const bank = roles.some((r) => ["okul_yoneticisi", "ogretmen", "sinif_ogretmeni", "yayin_yoneticisi", "yayin_editoru"].includes(r.role));
   const tenantAdmin = roles.some((r) => ["okul_yoneticisi", "yayin_yoneticisi", "yayin_satis"].includes(r.role));

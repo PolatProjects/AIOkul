@@ -41,80 +41,68 @@ const fmtDate = (s: string) => new Date(`${s}T12:00:00`).toLocaleDateString("tr-
 export default async function Panel() {
   const uid = await requireUser();
   const data = await asUser(uid, async (tx) => {
-    const me = (await tx.query<{ full_name: string }>("select full_name from public.profiles where id = $1", [uid])).rows[0];
-    const admin = (await tx.query<{ a: boolean }>("select public.is_platform_admin() as a")).rows[0].a;
-    const roles = (
-      await tx.query<{ role: string; tenant_id: string; tenant: string; kind: string }>(
+    // Sorgular birbirinden bağımsız; aynı anda gönderilir (Supabase'te gidiş-dönüş sayısını azaltır).
+    const rows = <R,>(text: string, params: unknown[] = []) => tx.query<R>(text, params).then((r) => r.rows);
+    const [meR, adminR, roles, exams, consents, errors, members, children, head, inviteR, guardiansR, attempts, settings] = await Promise.all([
+      rows<{ full_name: string }>("select full_name from public.profiles where id = $1", [uid]),
+      rows<{ a: boolean }>("select public.is_platform_admin() as a"),
+      rows<{ role: string; tenant_id: string; tenant: string; kind: string }>(
         `select m.role, m.tenant_id, t.name as tenant, t.kind from public.memberships m
          join public.tenants t on t.id = m.tenant_id where m.user_id = $1 and m.active order by t.name`,
         [uid],
-      )
-    ).rows;
-    const exams = (
-      await tx.query<Exam>(
+      ),
+      rows<Exam>(
         `select e.id, e.student_id, e.kind, p.full_name, e.taken_on::text, e.name, sum(s.net)::text as net,
                 json_agg(json_build_object('n', s.name, 'net', s.net) order by array_position(array['Türkçe','Sosyal Bilimler','Temel Matematik','Matematik','Fen Bilimleri','İnkılap Tarihi','Din Kültürü','İngilizce'], s.name), s.name) as sections
          from public.exams e
          left join public.profiles p on p.id = e.student_id
          join public.exam_sections s on s.exam_id = e.id
          group by e.id, p.full_name order by p.full_name, e.taken_on`,
-      )
-    ).rows;
-    const consents = (
-      await tx.query<{ tenant_id: string; scope: string; granted: boolean }>(
-        "select tenant_id, scope, granted from public.sharing_consents where student_id = $1",
-        [uid],
-      )
-    ).rows;
-    const errors = (
-      await tx.query<{ error_type: string; c: number }>(
+      ),
+      rows<{ tenant_id: string; scope: string; granted: boolean }>("select tenant_id, scope, granted from public.sharing_consents where student_id = $1", [uid]),
+      rows<{ error_type: string; c: number }>(
         "select error_type, count(*)::int as c from public.error_events where student_id = $1 group by 1 order by 2 desc",
         [uid],
-      )
-    ).rows;
-    const members = (
-      await tx.query<{ tenant: string; full_name: string | null; role: string }>(
+      ),
+      rows<{ tenant: string; full_name: string | null; role: string }>(
         `select t.name as tenant, p.full_name, m.role from public.memberships m
          join public.tenants t on t.id = m.tenant_id left join public.profiles p on p.id = m.user_id
          where m.user_id <> $1 order by t.name, m.role, p.full_name`,
         [uid],
-      )
-    ).rows;
-    const tenants = admin
-      ? (await tx.query<{ name: string; kind: string; n: number }>(
-          `select t.name, t.kind, count(m.id)::int as n from public.tenants t
-           left join public.memberships m on m.tenant_id = t.id group by t.id order by t.kind, t.name`,
-        )).rows
-      : [];
-    const children = (
-      await tx.query<{ id: string; full_name: string; ai: boolean; kamera: boolean }>(
+      ),
+      rows<{ id: string; full_name: string; ai: boolean; kamera: boolean }>(
         `select p.id, p.full_name,
                 coalesce((select granted from public.ai_consents c where c.student_id = p.id and c.feature = 'ai_ogretmen'), false) as ai,
                 coalesce((select granted from public.ai_consents c where c.student_id = p.id and c.feature = 'kamera'), false) as kamera
          from public.guardianships g join public.profiles p on p.id = g.student_id
          where g.guardian_id = $1 order by p.full_name`,
         [uid],
-      )
-    ).rows;
-    const head = await headerInfo(tx, uid);
-    const invite = (
-      await tx.query<{ code: string; expires_at: string }>(
+      ),
+      headerInfo(tx, uid),
+      rows<{ code: string; expires_at: string }>(
         "select code, expires_at::text from public.guardian_invites where student_id = $1 and used_by is null and expires_at > now() order by created_at desc limit 1",
         [uid],
-      )
-    ).rows[0];
-    const guardians = (
-      await tx.query<{ n: number }>("select count(*)::int as n from public.guardianships where student_id = $1", [uid])
-    ).rows[0].n;
-    const attempts = (
-      await tx.query<{ student_id: string; title: string; finished_at: string; correct: number; wrong: number; net: string }>(
+      ),
+      rows<{ n: number }>("select count(*)::int as n from public.guardianships where student_id = $1", [uid]),
+      rows<{ student_id: string; title: string; finished_at: string; correct: number; wrong: number; net: string }>(
         `select a.student_id, coalesce(t.title, 'Test') as title, a.finished_at::text, a.correct, a.wrong, a.net::text
          from public.test_attempts a left join public.tests t on t.id = a.test_id
          where a.finished_at is not null and a.student_id <> $1 order by a.finished_at desc limit 30`,
         [uid],
-      )
-    ).rows;
-    const grade = (await loadSettings(tx, uid)).grade;
+      ),
+      loadSettings(tx, uid),
+    ]);
+    const me = meR[0];
+    const admin = adminR[0].a;
+    const tenants = admin
+      ? await rows<{ name: string; kind: string; n: number }>(
+          `select t.name, t.kind, count(m.id)::int as n from public.tenants t
+           left join public.memberships m on m.tenant_id = t.id group by t.id order by t.kind, t.name`,
+        )
+      : [];
+    const invite = inviteR[0];
+    const guardians = guardiansR[0].n;
+    const grade = settings.grade;
     return { grade, me, admin, roles, exams, consents, errors, members, tenants, children, head, invite, guardians, attempts };
   });
 
