@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { speakTr, useTurkishVoice, voiceLabel } from "@/lib/voice";
+import { BROWSER, speakServer, stopServer, useServerVoice } from "@/lib/server-voice";
 
 type Step = { text: string; correct: boolean; error_type: string; comment: string };
 type Look = {
@@ -79,13 +80,22 @@ export function CameraTeacher({ subjects }: { subjects: { id: string; label: str
   }, []);
 
   const tts = useTurkishVoice();
+  const nat = useServerVoice();
+  const say = useCallback(
+    (text: string) => {
+      if (nat.active) speakServer(text, nat.chosen, { onFail: () => speakTr(text, tts.voice) });
+      else speakTr(text, tts.voice);
+    },
+    [nat.active, nat.chosen, tts.voice],
+  );
   const speak = useCallback(
     (text: string) => {
       if (!voice) return;
-      speakTr(text, tts.voice);
+      say(text);
     },
-    [voice, tts.voice],
+    [voice, say],
   );
+  useEffect(() => () => stopServer(), []);
 
   function stopCamera() {
     stream.current?.getTracks().forEach((t) => t.stop());
@@ -332,24 +342,34 @@ export function CameraTeacher({ subjects }: { subjects: { id: string; label: str
           <label className="check" style={{ flex: "none" }}>
             <input type="checkbox" checked={voice} onChange={(e) => setVoice(e.target.checked)} /> Sesli konuş
           </label>
-          {voice && tts.voices.length > 0 && (
+          {voice && nat.available && (
             <label style={{ flex: "none" }}>
               Öğretmenin sesi
+              <select value={nat.chosen} onChange={(e) => nat.choose(e.target.value)}>
+                {nat.voices.map((v) => <option key={v.id} value={v.id}>{v.name}{v.note ? ` (${v.note})` : ""}</option>)}
+                <option value={BROWSER}>Tarayıcı sesi (ücretsiz)</option>
+              </select>
+            </label>
+          )}
+          {voice && !nat.active && tts.voices.length > 0 && (
+            <label style={{ flex: "none" }}>
+              {nat.available ? "Tarayıcı sesi" : "Öğretmenin sesi"}
               <select value={tts.chosen} onChange={(e) => tts.choose(e.target.value)}>
                 {tts.voices.map((v) => <option key={v.name} value={v.name}>{voiceLabel(v)}</option>)}
               </select>
             </label>
           )}
           {voice && (
-            <button type="button" className="s" onClick={() => speakTr("Merhaba, ben senin öğretmeninim. Soruyu birlikte çözelim, takıldığın yerde sana yardım edeceğim.", tts.voice)}>
+            <button type="button" className="s" onClick={() => say("Merhaba, ben senin öğretmeninim. Soruyu birlikte çözelim, takıldığın yerde sana yardım edeceğim.")}>
               Sesi dinle
             </button>
           )}
         </div>
-        {voice && tts.voices.length === 0 && <p className="muted small">Bu tarayıcıda Türkçe ses bulunamadı. Microsoft Edge veya Google Chrome kullanırsan öğretmen Türkçe konuşur.</p>}
-        {voice && tts.voices.length > 0 && !tts.natural && (
+        {voice && !nat.active && tts.voices.length === 0 && <p className="muted small">Bu tarayıcıda Türkçe ses bulunamadı. Microsoft Edge veya Google Chrome kullanırsan öğretmen Türkçe konuşur.</p>}
+        {voice && !nat.active && tts.voices.length > 0 && !tts.natural && (
           <p className="muted small">Daha doğal, insan gibi bir ses için bu sayfayı Microsoft Edge ile aç; orada &quot;Emel&quot; ve &quot;Ahmet&quot; adlı doğal Türkçe sesler var.</p>
         )}
+        {voice && nat.active && <p className="muted small">Doğal ses ElevenLabs kredisi kullanır; kamerada her uyarı yeni ses olduğu için ders anlatımından hızlı tüketir.</p>}
         {error && <p className="msg-err">{error}</p>}
         {saved && <p className="msg-ok">{saved}</p>}
         <p className="muted small">

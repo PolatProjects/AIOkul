@@ -2,6 +2,7 @@
 // Sunucudaki doğal ses (ElevenLabs) için istemci yardımcıları. Anahtar sunucuda kalır; burada yalnızca /api/ses çağrılır.
 import { useEffect, useState } from "react";
 import { stopSpeaking } from "@/lib/voice";
+import { toSpoken } from "@/lib/speakable";
 
 const KEY = "aiokul_dogal_ses";
 export const BROWSER = "tarayici";
@@ -42,7 +43,8 @@ export function useServerVoice() {
 
 // Aynı metin aynı sesle bir kez indirilir (sonraki adım önceden hazırlanır).
 const urls = new Map<string, Promise<string>>();
-function load(text: string, voice: string, ctx: { previous?: string; next?: string }) {
+function load(raw: string, voice: string, ctx: { previous?: string; next?: string }) {
+  const text = toSpoken(raw);
   const k = `${voice}|${text}`;
   let p = urls.get(k);
   if (!p) {

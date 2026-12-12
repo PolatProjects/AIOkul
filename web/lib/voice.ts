@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { toSpoken } from "@/lib/speakable";
 
 const KEY = "aiokul_ses";
 
@@ -54,6 +55,7 @@ export function speakTr(text: string, voice: SpeechSynthesisVoice | null, opts: 
     return;
   }
   speechSynthesis.cancel();
+  text = toSpoken(text);
   const parts = (text.match(/[^.!?…]+[.!?…]*/g) ?? [text]).map((x) => x.trim()).filter(Boolean);
   const base = voice && score(voice) >= 6 ? 1 : 0.95;
   parts.forEach((p, i) => {
