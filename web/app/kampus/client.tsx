@@ -139,7 +139,7 @@ export function PostForm({ room, parent, placeholder }: { room: string; parent?:
   }
   return (
     <div style={{ marginTop: 8 }}>
-      <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={parent ? 2 : 3} maxLength={2000} placeholder={placeholder} />
+      <textarea className="full" value={body} onChange={(e) => setBody(e.target.value)} rows={parent ? 2 : 3} maxLength={2000} placeholder={placeholder} />
       <div className="row" style={{ marginTop: 6 }}>
         {!parent && (
           <select value={kind} onChange={(e) => setKind(e.target.value as "soru" | "mesaj")} style={{ width: "auto" }}>

@@ -55,7 +55,7 @@ export function TwinChat({ twin, name }: { twin: string; name: string }) {
           <div key={i} className={`bubble ${m.role}`}>{m.content || "…"}</div>
         ))}
       </div>
-      <textarea value={q} onChange={(e) => setQ(e.target.value)} rows={2} maxLength={2000} placeholder="Sorunu yaz…"
+      <textarea className="full" value={q} onChange={(e) => setQ(e.target.value)} rows={2} maxLength={2000} placeholder="Sorunu yaz…"
         onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
       <button className="p" onClick={send} disabled={busy || !q.trim()} style={{ marginTop: 6 }}>{busy ? "Yazıyor…" : "Gönder"}</button>
     </div>
@@ -76,7 +76,7 @@ export function ReviewForm({ teacher, mine }: { teacher: string; mine: { rating:
           </button>
         ))}
       </div>
-      <textarea value={comment} onChange={(e) => setComment(e.target.value)} rows={2} maxLength={1000} placeholder="Kısa yorumun (isteğe bağlı)" style={{ marginTop: 6 }} />
+      <textarea className="full" value={comment} onChange={(e) => setComment(e.target.value)} rows={2} maxLength={1000} placeholder="Kısa yorumun (isteğe bağlı)" style={{ marginTop: 6 }} />
       <button className="s p" disabled={pending} style={{ marginTop: 6 }}
         onClick={() => start(async () => setMsg((await saveReview(teacher, rating, comment)) ?? "Teşekkürler, yorumun kaydedildi."))}>
         {mine ? "Yorumu güncelle" : "Yorum yaz"}
