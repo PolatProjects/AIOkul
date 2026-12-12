@@ -57,7 +57,7 @@ type QA = { q: string; a: string };
 type Result = { status: string; note: string; asked: number; correct: number };
 const RESULT: Record<string, string> = { bitti: "Konuyu öğrendin", tekrar: "Bu konuyu tekrar etmekte fayda var", calisiyor: "Ders yarıda kaldı, sonra devam edebilirsin" };
 
-export function Player({ teacher, subject, topic, content, nextHref }: { teacher: string; subject: string; topic: string; content: PlanContent; nextHref: string | null }) {
+export function Player({ teacher, subject, topic, content, nextHref, twin }: { teacher: string; subject: string; topic: string; content: PlanContent; nextHref: string | null; twin?: string }) {
   const steps = content.steps;
   const [idx, setIdx] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -153,6 +153,7 @@ export function Player({ teacher, subject, topic, content, nextHref }: { teacher
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           teacher,
+          twin,
           lesson: { subject, topic },
           messages: [{ role: "user", content: `(Tahtalı anlatımı dinlerken araya girip soruyorum. Şu an tahtada: ${board})\n${text}\nKısa cevap ver; derse döneceğiz.` }],
         }),

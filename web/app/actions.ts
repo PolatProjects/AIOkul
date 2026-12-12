@@ -105,7 +105,7 @@ export async function setAiConsent(formData: FormData) {
   const student = String(formData.get("student") ?? "");
   const feature = String(formData.get("feature") ?? "");
   const granted = formData.get("granted") === "true";
-  if (!["ai_ogretmen", "kamera"].includes(feature)) return;
+  if (!["ai_ogretmen", "kamera", "kampus"].includes(feature)) return;
   await asUser(uid, (tx) =>
     tx.query(
       `insert into public.ai_consents (student_id, feature, granted, granted_by, updated_at)

@@ -70,10 +70,11 @@ export default async function Panel() {
          where m.user_id <> $1 order by t.name, m.role, p.full_name`,
         [uid],
       ),
-      rows<{ id: string; full_name: string; ai: boolean; kamera: boolean }>(
+      rows<{ id: string; full_name: string; ai: boolean; kamera: boolean; kampus: boolean }>(
         `select p.id, p.full_name,
                 coalesce((select granted from public.ai_consents c where c.student_id = p.id and c.feature = 'ai_ogretmen'), false) as ai,
-                coalesce((select granted from public.ai_consents c where c.student_id = p.id and c.feature = 'kamera'), false) as kamera
+                coalesce((select granted from public.ai_consents c where c.student_id = p.id and c.feature = 'kamera'), false) as kamera,
+                coalesce((select granted from public.ai_consents c where c.student_id = p.id and c.feature = 'kampus'), false) as kampus
          from public.guardianships g join public.profiles p on p.id = g.student_id
          where g.guardian_id = $1 order by p.full_name`,
         [uid],
@@ -235,14 +236,14 @@ export default async function Panel() {
             )}
             {data.children.length > 0 && (
               <section className="card">
-                <h2>AI izinleri</h2>
+                <h2>AI ve kampüs izinleri</h2>
                 <p className="muted">
                   18 yaşından küçük öğrenciler AI öğretmeni ve kamerayı ancak veli izniyle kullanabilir. Fotoğraflar ve kamera görüntüsü saklanmaz; yalnızca çözüm adımları ve hata türleri kaydedilir.
                 </p>
                 {data.children.map((c) => (
                   <div key={c.id} style={{ marginBottom: 12 }}>
                     <h3>{c.full_name} <a className="small" href={`/gelisim?s=${c.id}`}>Gelişimini gör →</a></h3>
-                    {([["ai_ogretmen", "AI öğretmen ve fotoğrafla çözüm analizi", c.ai], ["kamera", "Canlı kamera oturumları", c.kamera]] as const).map(([k, label, on]) => (
+                    {([["ai_ogretmen", "AI öğretmen ve fotoğrafla çözüm analizi", c.ai], ["kamera", "Canlı kamera oturumları", c.kamera], ["kampus", "Dünya kampüsü (yaşıtlarıyla denetimli soru tartışması ve çalışma odaları)", c.kampus]] as const).map(([k, label, on]) => (
                       <form key={k} action={setAiConsent} className="consent">
                         <input type="hidden" name="student" value={c.id} />
                         <input type="hidden" name="feature" value={k} />

@@ -94,7 +94,7 @@ function clean(c: PlanContent, n: number): PlanContent {
   };
 }
 
-function genPrompt(subjectId: string, topic: string) {
+function genPrompt(subjectId: string, topic: string, persona?: string) {
   const s = subjectInfo(subjectId);
   const subj = SUBJECTS.find((x) => x.id === subjectId)!;
   const grade = Math.min(...subj.grades);
@@ -116,21 +116,23 @@ Her adımda:
 - board: o adımda tahtaya yazılanlar (1-6 öğe). baslik: kısa başlık; metin: kısa açıklama; formul: işlem/formül düz metin (2^3 = 8, √16 = 4, a/b gibi; LaTeX yok); madde: liste satırı; vurgu: dikkat edilecek kural veya sık hata.
 - cizim: yalnızca şekil gerçekten gerekiyorsa (geometri, sayı doğrusu, grafik, basit şema) 320x200 boyutlu, sade, siyah çizgili bir SVG; içinde metin Türkçe; betik, bağlantı, resim kullanma. Gerekmiyorsa "".
 - Soru olmayan adımlarda question "", choices [], answer -1, explanation "".
-Bilgi doğru olmalı; emin olmadığın bilgiyi yazma.`;
+Bilgi doğru olmalı; emin olmadığın bilgiyi yazma.${persona ? `
+
+${persona}` : ""}`;
 }
 
-async function generate(uid: string, ctx: AiCtx, subjectId: string, topic: string, fix?: string): Promise<PlanContent> {
+async function generate(uid: string, ctx: AiCtx, subjectId: string, topic: string, fix?: string, persona?: string): Promise<PlanContent> {
   const stream = ctx.client.beta.messages.stream({
     ...FALLBACK,
     model: MODEL,
     max_tokens: 32000,
     thinking: { type: "adaptive" },
     output_config: { effort: "high", format: { type: "json_schema", schema: PLAN_SCHEMA } },
-    system: genPrompt(subjectId, topic),
+    system: genPrompt(subjectId, topic, persona),
     messages: [{ role: "user", content: fix ? `Dersi hazırla. Önceki taslakta denetçi şu sorunları buldu, bunları düzelt:\n${fix}` : "Dersi hazırla." }],
   });
   const msg = await stream.finalMessage();
-  await recordUsage(uid, ctx, "ders", msg.model, msg.usage);
+  await recordUsage(uid, ctx, persona ? "kopya" : "ders", msg.model, msg.usage);
   if (msg.stop_reason !== "end_turn") throw new Error("Ders planı tamamlanamadı.");
   return clean(JSON.parse(textOf(msg)) as PlanContent, subjectInfo(subjectId).n);
 }
@@ -195,5 +197,27 @@ export async function createPlan(uid: string, ctx: AiCtx, subjectId: string, top
       [subjectId, topic, JSON.stringify(content), rev.issues || "Denetimden geçti.", uid],
     );
     return ins.rows[0]?.id ?? (await latestPlan(tx, subjectId, topic))!.id;
+  });
+}
+
+/** Öğretmenin dijital kopyasının üslubuyla ders planı: aynı denetimden geçer, öğretmen onaylayana kadar taslak kalır. */
+export async function createTwinPlan(uid: string, ctx: AiCtx, teacherId: string, persona: string, subjectId: string, topic: string): Promise<string> {
+  let content = await generate(uid, ctx, subjectId, topic, undefined, persona);
+  let rev = await review(uid, ctx, subjectId, topic, content);
+  if (!rev.ok) {
+    content = await generate(uid, ctx, subjectId, topic, rev.issues, persona);
+    rev = await review(uid, ctx, subjectId, topic, content);
+  }
+  if (!rev.ok) throw new Error("Ders planı AI denetiminden geçemedi. Biraz sonra tekrar dene.");
+  return asService(async (tx) => {
+    const r = await tx.query<{ id: string }>(
+      `insert into public.twin_lessons (teacher_id, subject_id, topic, content, ai_review, status)
+       values ($1, $2, $3, $4, $5, 'taslak')
+       on conflict (teacher_id, subject_id, topic) do update set content = excluded.content, ai_review = excluded.ai_review,
+         status = 'taslak', created_at = now(), published_at = null
+       returning id`,
+      [teacherId, subjectId, topic, JSON.stringify(content), rev.issues || "Denetimden geçti."],
+    );
+    return r.rows[0].id;
   });
 }

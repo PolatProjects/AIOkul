@@ -19,7 +19,7 @@ export const FALLBACK: { betas: Anthropic.Beta.AnthropicBeta[]; fallbacks: "defa
 export const hasPlatformKey = () => Boolean(process.env.ANTHROPIC_API_KEY?.trim());
 
 const clients = new Map<string, Anthropic>();
-function clientFor(apiKey?: string) {
+export function clientFor(apiKey?: string) {
   const k = apiKey ?? "__platform__";
   let c = clients.get(k);
   if (!c) {
@@ -53,7 +53,7 @@ export function costUsd(u: { input_tokens?: number | null; output_tokens?: numbe
 type Usage = Parameters<typeof costUsd>[0];
 
 /** Her AI çağrısından sonra harcamayı kaydeder (kişi ve anahtar bazında). */
-export async function recordUsage(uid: string, ctx: AiCtx, feature: "sohbet" | "foto" | "mini_test" | "soru_uret" | "kamera" | "ders", model: string, u: Usage) {
+export async function recordUsage(uid: string, ctx: AiCtx, feature: "sohbet" | "foto" | "mini_test" | "soru_uret" | "kamera" | "ders" | "kopya" | "moderasyon", model: string, u: Usage) {
   try {
     await asUser(uid, (tx) =>
       tx.query(
@@ -303,9 +303,9 @@ export const GATE_TEXT: Record<Exclude<Gate, "ok">, string> = {
   anahtar_yok:
     "AI için bir Claude API anahtarı tanımlı değil. Okulun, velin ya da sen (18 yaşından büyüksen) “AI anahtarı ve kullanım” sayfasından anahtar ekleyebilirsiniz.",
   veli_izni:
-    "18 yaşından küçük öğrenciler için AI öğretmeni velinin açması gerekiyor. Velin kendi hesabıyla girip Panel'deki “AI izinleri” bölümünden açabilir. Bağlı velin yoksa Panel > Velim bölümünden davet kodu üret.",
+    "18 yaşından küçük öğrenciler için AI öğretmeni velinin açması gerekiyor. Velin kendi hesabıyla girip Panel'deki “AI ve kampüs izinleri” bölümünden açabilir. Bağlı velin yoksa Panel > Velim bölümünden davet kodu üret.",
   veli_kamera:
-    "18 yaşından küçük öğrenciler için canlı kamerayı velinin ayrıca açması gerekiyor. Velin Panel'deki “AI izinleri” bölümünden “Canlı kamera oturumları” iznini açabilir.",
+    "18 yaşından küçük öğrenciler için canlı kamerayı velinin ayrıca açması gerekiyor. Velin Panel'deki “AI ve kampüs izinleri” bölümünden “Canlı kamera oturumları” iznini açabilir.",
   ogrenci_degil: "Bu sayfa öğrenciler içindir.",
   limit: "Bu ayki AI harcama sınırına ulaştın. Sınırı anahtarın sahibi (okul veya velin) artırabilir.",
   anahtar_bozuk: "Kayıtlı AI anahtarı çözülemedi. Anahtarın sahibi anahtarı yeniden girmeli.",

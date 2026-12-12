@@ -21,6 +21,8 @@ alter table auth.users add column email text, add column raw_user_meta_data json
 \i supabase/migrations/0011_ai_ders_notlari.sql
 \i supabase/migrations/0012_ders_anlatimlari.sql
 \i supabase/migrations/0013_cozum_aliskanliklari.sql
+\i supabase/migrations/0014_dijital_kopya_ve_paketler.sql
+\i supabase/migrations/0015_dunya_kampusu.sql
 grant usage on schema public, auth to authenticated;
 grant all on all tables in schema public to authenticated;
 grant execute on all functions in schema public, auth to authenticated;
@@ -697,6 +699,120 @@ do $$ begin
 end $$;
 select pg_temp.jwt('00000000-0000-0000-0000-00000000000a', 'ayse@ornek.com', 'aal1');
 insert into r select 'okul ogretmeni onaylayinca ders hazir', public.lesson_state('40000000-0000-0000-0000-000000000001') = 'hazir';
+
+-- ===== Dijital kopya, paketler, yorumlar, dünya kampüsü =====
+reset role;
+insert into auth.users (id) values
+ ('00000000-0000-0000-0000-0000000000c1'), ('00000000-0000-0000-0000-0000000000c2'),
+ ('00000000-0000-0000-0000-0000000000c3'), ('00000000-0000-0000-0000-0000000000c4');
+insert into public.profiles (id, full_name) values
+ ('00000000-0000-0000-0000-0000000000c1', 'Can Lise'), ('00000000-0000-0000-0000-0000000000c2', 'İzinsiz Lise'),
+ ('00000000-0000-0000-0000-0000000000c3', 'Ece Ortaokul'), ('00000000-0000-0000-0000-0000000000c4', 'Deniz Lise');
+insert into public.memberships (tenant_id, user_id, role)
+select '10000000-0000-0000-0000-000000000002', id, 'ogrenci' from auth.users
+where id in ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000c2', '00000000-0000-0000-0000-0000000000c3', '00000000-0000-0000-0000-0000000000c4');
+insert into public.student_settings (student_id, grade) values
+ ('00000000-0000-0000-0000-0000000000c1', 11), ('00000000-0000-0000-0000-0000000000c2', 10),
+ ('00000000-0000-0000-0000-0000000000c3', 7), ('00000000-0000-0000-0000-0000000000c4', 12);
+insert into public.ai_consents (student_id, feature, granted) values
+ ('00000000-0000-0000-0000-0000000000c1', 'kampus', true), ('00000000-0000-0000-0000-0000000000c3', 'kampus', true),
+ ('00000000-0000-0000-0000-0000000000c4', 'kampus', true);
+set role authenticated;
+
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a2');
+insert into public.teacher_twins (teacher_id, name, style, published, consent_at) values
+ ('00000000-0000-0000-0000-0000000000a2', 'Öğretmen (AI)', 'GIZLI-USLUP', true, now());
+insert into public.teacher_packages (id, teacher_id, title, price_kurus, published) values
+ ('61000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000a2', 'Aylık paket', 49900, true);
+reset role;
+insert into public.twin_lessons (id, teacher_id, subject_id, topic, content, status) values
+ ('62000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000a2', 'tyt-tm', 'Üslü Sayılar', '{"steps":[]}', 'yayinda'),
+ ('62000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000000a2', 'tyt-tm', 'Köklü Sayılar', '{"steps":[]}', 'taslak');
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+insert into r select 'abonelik olmadan kopya dersi gorunmez', count(*) = 0 from public.twin_lessons;
+insert into r select 'yayindaki paket gorunur', count(*) = 1 from public.teacher_packages;
+do $$ begin
+  begin
+    insert into public.teacher_reviews (teacher_id, student_id, rating) values ('00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-0000000000c1', 5);
+    insert into r values ('ders/paket almadan yorum yazamaz', false);
+  exception when others then insert into r values ('ders/paket almadan yorum yazamaz', true);
+  end;
+end $$;
+select public.buy_package('61000000-0000-0000-0000-000000000001');
+insert into r select 'paket alinca yalniz yayindaki kopya dersi gorunur', count(*) = 1 from public.twin_lessons;
+insert into r select 'paket alinca kopyaya erisir', public.has_twin_access('00000000-0000-0000-0000-0000000000a2');
+insert into r select 'kopyanin uslup metni ogrenciye gorunmez', count(*) = 0 from public.teacher_twins;
+insert into r select 'kopya karti gorunur', (select lessons from public.twin_card('00000000-0000-0000-0000-0000000000a2')) = 1;
+insert into public.teacher_reviews (teacher_id, student_id, rating, comment) values ('00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-0000000000c1', 5, 'Çok iyi');
+insert into r select 'yorum yazan adi kisaltilir', public.reviewer_name(id) = 'Can L.' from public.teacher_reviews;
+do $$ begin
+  begin
+    perform public.buy_package('61000000-0000-0000-0000-000000000001');
+    insert into r values ('etkin paket ikinci kez alinamaz', false);
+  exception when others then insert into r values ('etkin paket ikinci kez alinamaz', true);
+  end;
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c2');
+insert into r select 'baska ogrenci kopya dersini goremez', count(*) = 0 from public.twin_lessons;
+insert into r select 'baska ogrenci aboneligi goremez', count(*) = 0 from public.package_subscriptions;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a2');
+insert into r select 'ogretmen aboneligi gorur', count(*) = 1 from public.package_subscriptions;
+insert into r select 'ogretmen kendi taslaklarini gorur', count(*) = 2 from public.twin_lessons;
+do $$ begin
+  begin
+    insert into public.twin_lessons (teacher_id, subject_id, topic, content) values ('00000000-0000-0000-0000-0000000000a2', 'tyt-tm', 'X', '{}');
+    insert into r values ('kopya dersi dogrudan yazilamaz (yalniz sunucu)', false);
+  exception when others then insert into r values ('kopya dersi dogrudan yazilamaz (yalniz sunucu)', true);
+  end;
+end $$;
+
+-- Dünya kampüsü
+reset role;
+insert into public.campus_rooms (id, kind, band, title) values
+ ('63000000-0000-0000-0000-000000000001', 'tartisma', 'lise', 'Lise matematik soruları'),
+ ('63000000-0000-0000-0000-000000000002', 'calisma', 'ortaokul', 'LGS çalışma odası');
+insert into public.campus_posts (room_id, author_id, kind, body, status) values
+ ('63000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000c1', 'soru', 'Türevde zincir kuralı?', 'yayinda'),
+ ('63000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000c1', 'mesaj', 'gizlenen', 'gizli');
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+insert into r select 'lise ogrencisi yalniz lise odasini gorur', count(*) = 1 and bool_and(band = 'lise') from public.campus_rooms;
+insert into r select 'yazar kendi gizlenen mesajini gorur', count(*) = 2 from public.campus_posts;
+do $$ begin
+  begin
+    insert into public.campus_posts (room_id, author_id, body) values ('63000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000c1', 'denetimsiz');
+    insert into r values ('kampuse denetimsiz dogrudan yazilamaz', false);
+  exception when others then insert into r values ('kampuse denetimsiz dogrudan yazilamaz', true);
+  end;
+  begin
+    perform public.campus_moderate((select id from public.campus_posts limit 1), true, 'x');
+    insert into r values ('ogrenci moderasyon yapamaz', false);
+  exception when others then insert into r values ('ogrenci moderasyon yapamaz', true);
+  end;
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c4');
+insert into r select 'diger lise ogrencisi yalniz yayindaki mesaji gorur', count(*) = 1 from public.campus_posts;
+insert into public.campus_presence (room_id, user_id, focus) values ('63000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000c4', 'Türev');
+insert into r select 'odada calisanlar gorunur', count(*) = 1 from public.campus_presence;
+insert into public.campus_reports (post_id, reporter_id, reason)
+select id, '00000000-0000-0000-0000-0000000000c4', 'konu_disi' from public.campus_posts limit 1;
+insert into r select 'kampus adi kisaltilir', public.campus_name('00000000-0000-0000-0000-0000000000c1') = 'Can L.';
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c3');
+insert into r select 'ortaokul ogrencisi lise odasini goremez', count(*) = 1 and bool_and(band = 'ortaokul') from public.campus_rooms;
+insert into r select 'ortaokul ogrencisi lise mesajlarini goremez', count(*) = 0 from public.campus_posts;
+do $$ begin
+  begin
+    insert into public.campus_presence (room_id, user_id) values ('63000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000c3');
+    insert into r values ('baska kademenin odasina giremez', false);
+  exception when others then insert into r values ('baska kademenin odasina giremez', true);
+  end;
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c2');
+insert into r select 'veli izni olmayan ogrenci kampusu goremez', count(*) = 0 from public.campus_rooms;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+insert into r select 'veli kampus mesajlarini goremez', count(*) = 0 from public.campus_posts;
+insert into r select 'baskasi raporu goremez', count(*) = 0 from public.campus_reports;
 
 -- Anonim erişim yok
 grant insert on r to anon;

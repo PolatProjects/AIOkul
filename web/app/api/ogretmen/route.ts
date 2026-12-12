@@ -6,6 +6,8 @@ import { BASE_PROMPT, FALLBACK, GATE_TEXT, MODEL, aiGate, friendlyError, recordU
 import { areasFor } from "@/lib/curriculum";
 import { loadSettings } from "@/lib/student";
 import { findLesson, lessonPrompt, loadLesson } from "@/lib/lesson";
+import { loadTwin, twinChatPrompt, type Twin } from "@/lib/twin";
+import { subjectName, subjectsFor } from "@/lib/curriculum";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +19,7 @@ export async function POST(req: Request) {
   const uid = await currentUserId();
   if (!uid) return new Response("Giriş yapın.", { status: 401 });
 
-  const body = (await req.json().catch(() => null)) as { teacher?: string; messages?: Msg[]; lesson?: { subject?: string; topic?: string } } | null;
+  const body = (await req.json().catch(() => null)) as { teacher?: string; twin?: string; messages?: Msg[]; lesson?: { subject?: string; topic?: string } } | null;
   const messages = (body?.messages ?? [])
     .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
     .slice(-MAX_TURNS)
@@ -26,14 +28,21 @@ export async function POST(req: Request) {
   if (!messages.length || messages.at(-1)!.role !== "user") return new Response("Mesaj boş.", { status: 400 });
 
   const { gate, ctx, context, settings } = await asUser(uid, async (tx) => {
-    const g = await aiGate(tx, uid);
+    const g = await aiGate(tx, uid, { studentOnly: !body?.twin });
     return { ...g, settings: await loadSettings(tx, uid), context: g.gate === "ok" ? await studentContext(tx, uid) : "" };
   });
   if (gate !== "ok" || !ctx) return new Response(GATE_TEXT[gate as Exclude<typeof gate, "ok">], { status: 403 });
 
   // Öğrenci yalnızca kendi sınıfının ders öğretmenleriyle ve çalışma koçuyla konuşur.
   const keys: TeacherKey[] = [...areasFor(settings.grade, settings.track), "koc"];
-  const teacher = keys.find((k) => k === body?.teacher);
+  // Dijital kopya: öğretmenin paketini almış öğrenci (veya öğretmenin kendisi) konuşabilir.
+  let twin: Twin | null = null;
+  if (body?.twin) {
+    const ok = await asUser(uid, async (tx) => (await tx.query<{ ok: boolean }>("select public.has_twin_access($1) as ok", [body.twin])).rows[0]?.ok);
+    twin = ok ? await loadTwin(String(body.twin)) : null;
+    if (!twin || (!twin.published && twin.teacher_id !== uid)) return new Response("Bu dijital öğretmene erişimin yok.", { status: 403 });
+  }
+  const teacher = twin ? (subjectsFor(settings.grade, settings.track).find((x) => x.id === body?.lesson?.subject)?.area ?? "koc") : keys.find((k) => k === body?.teacher);
   if (!teacher) return new Response("Öğretmen seçin.", { status: 400 });
 
   // Ders modu: konu öğrencinin sınıfında ve bu öğretmenin alanında olmalı.
@@ -58,7 +67,9 @@ export async function POST(req: Request) {
           output_config: { effort: "medium" },
           system: [
             { type: "text", text: BASE_PROMPT },
-            { type: "text", text: teacherPrompt(teacher, settings.grade, keys), cache_control: { type: "ephemeral" } },
+            twin
+              ? { type: "text", text: twinChatPrompt(twin, settings.grade, twin.subjects.map(subjectName).join(", ")), cache_control: { type: "ephemeral" } }
+              : { type: "text", text: teacherPrompt(teacher, settings.grade, keys), cache_control: { type: "ephemeral" } },
             { type: "text", text: `Öğrenci hakkında bildiklerin:\n${context}` },
             ...(lessonText ? [{ type: "text" as const, text: lessonText }] : []),
           ],
@@ -71,7 +82,7 @@ export async function POST(req: Request) {
           }
         }
         const final = await s.finalMessage();
-        await recordUsage(uid, ctx, "sohbet", final.model, final.usage);
+        await recordUsage(uid, ctx, twin ? "kopya" : "sohbet", final.model, final.usage);
         if (final.stop_reason === "refusal") {
           controller.enqueue(enc.encode(sep() + "Bu soruya cevap veremiyorum. Soruyu başka şekilde sorar mısın?"));
         } else if (final.stop_reason === "max_tokens") {

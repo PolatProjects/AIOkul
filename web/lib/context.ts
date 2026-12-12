@@ -5,6 +5,8 @@ import { SUPABASE } from "./mode";
 
 const STUDENT_NAV: [string, string][] = [
   ["/bugun", "Bugün"],
+  ["/okul", "Okul günüm"],
+  ["/kampus", "Dünya kampüsü"],
   ["/panel", "Panel"],
   ["/gelisim", "Gelişimim"],
   ["/plan", "Haftalık plan"],
@@ -60,6 +62,7 @@ export async function headerInfo(tx: Tx, uid: string) {
     : [
         ["/panel", "Panel"],
         ...(admin || staff ? [] : ([["/gelisim", "Öğrenci gelişimi"]] as [string, string][])),
+        ...(admin || staff || teacher ? ([["/kampus", "Dünya kampüsü"]] as [string, string][]) : []),
         ...(bank || teacher ? ([["/banka", "Soru bankası ve testler"]] as [string, string][]) : []),
         ...(admin || staff ? [] : ([["/ogretmenlik", "Özel ders ver"]] as [string, string][])),
         ["/yapay-zeka", "AI anahtarı ve kullanım"],
