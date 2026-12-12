@@ -2,12 +2,12 @@
 import { asService } from "./db";
 import { pedagogy } from "./ai";
 
-export type Twin = { teacher_id: string; name: string; style: string; phrases: string; samples: string; rules: string; published: boolean; teacher_name: string; subjects: string[] };
+export type Twin = { teacher_id: string; name: string; style: string; phrases: string; samples: string; rules: string; strict: boolean; published: boolean; teacher_name: string; subjects: string[] };
 
 export async function loadTwin(teacherId: string): Promise<Twin | null> {
   return asService(async (tx) => {
     const r = await tx.query<Twin>(
-      `select w.teacher_id, w.name, w.style, w.phrases, w.samples, w.rules, w.published and p.published as published,
+      `select w.teacher_id, w.name, w.style, w.phrases, w.samples, w.rules, w.strict, w.published and p.published as published,
               p.display_name as teacher_name, p.subjects
        from public.teacher_twins w join public.teacher_profiles p on p.user_id = w.teacher_id where w.teacher_id = $1`,
       [teacherId],

@@ -7,7 +7,7 @@ import { requireUser } from "@/lib/session";
 import { SUBJECTS } from "@/lib/curriculum";
 import { dt, tl } from "@/lib/money";
 import { DeleteSlot, ProfileForm, SlotsForm } from "./client";
-import { PackageForm, PackageToggle, TwinForm, TwinLessonButtons, TwinLessonMaker } from "./twin";
+import { KnowledgeUpload, PackageForm, PackageToggle, QuestionButtons, QuestionForm, SourceButtons, TwinForm, TwinLessonButtons, TwinLessonMaker } from "./twin";
 import { subjectName } from "@/lib/curriculum";
 
 export const dynamic = "force-dynamic";
@@ -31,9 +31,9 @@ export default async function Ogretmenlik() {
       )
     ).rows;
     const q = <R,>(t: string, a: unknown[] = []) => tx.query<R>(t, a).then((r) => r.rows);
-    const [twinR, lessons, packages, reviews, ratingR] = await Promise.all([
-      q<{ name: string; style: string; phrases: string; samples: string; rules: string; published: boolean; consent: boolean }>(
-        "select name, style, phrases, samples, rules, published, consent_at is not null as consent from public.teacher_twins where teacher_id = $1",
+    const [twinR, lessons, packages, reviews, ratingR, sources, questions] = await Promise.all([
+      q<{ name: string; style: string; phrases: string; samples: string; rules: string; strict: boolean; published: boolean; consent: boolean }>(
+        "select name, style, phrases, samples, rules, strict, published, consent_at is not null as consent from public.teacher_twins where teacher_id = $1",
         [uid],
       ),
       q<{ id: string; subject_id: string; topic: string; status: string; ai_review: string; created_at: string }>(
@@ -51,10 +51,21 @@ export default async function Ogretmenlik() {
         [uid],
       ),
       q<{ avg: string | null; n: number }>("select avg::text, n::int from public.teacher_rating($1)", [uid]),
+      q<{ id: string; title: string; subject_id: string | null; topic: string | null; file_name: string; chars: number; qn: number }>(
+        `select s.id, s.title, s.subject_id, s.topic, s.file_name, length(s.content) as chars,
+                (select count(*)::int from public.twin_questions q where q.source_id = s.id) as qn
+         from public.twin_sources s where s.teacher_id = $1 order by s.created_at desc`,
+        [uid],
+      ),
+      q<{ id: string; subject_id: string | null; topic: string | null; stem: string; choices: string[]; answer: number | null; solution: string }>(
+        "select id, subject_id, topic, stem, choices, answer, solution from public.twin_questions where teacher_id = $1 order by answer is not null, created_at desc",
+        [uid],
+      ),
     ]);
-    return { p, slots, twin: twinR[0] ?? null, lessons, packages, reviews, rating: ratingR[0] };
+    return { p, slots, twin: twinR[0] ?? null, lessons, packages, reviews, rating: ratingR[0], sources, questions };
   });
   const booked = d.slots.filter((s) => s.booked);
+  const twinSubjects = (d.p?.subjects ?? []).map((id) => ({ id, label: subjectName(id), topics: SUBJECTS.find((s) => s.id === id)?.topics ?? [] }));
   const earned = booked.reduce((a, s) => a + s.price_kurus, 0);
   return (
     <>
@@ -115,7 +126,7 @@ export default async function Ogretmenlik() {
             <section className="card">
               <h3>Kopyanın üslubu</h3>
               {d.p ? (
-                <TwinForm t={d.twin ?? { name: `${d.p.display_name} (AI)`, style: "", phrases: "", samples: "", rules: "", published: false, consent: false }} />
+                <TwinForm t={d.twin ?? { name: `${d.p.display_name} (AI)`, style: "", phrases: "", samples: "", rules: "", strict: true, published: false, consent: false }} />
               ) : (
                 <p className="empty">Önce profilinizi kaydedin.</p>
               )}
@@ -142,6 +153,58 @@ export default async function Ogretmenlik() {
               {d.twin && <p className="small" style={{ marginTop: 10 }}><Link href={`/kopya/${uid}`}>Kopyamla konuşarak dene →</Link></p>}
             </section>
           </div>
+
+          <h2 style={{ marginTop: 28 }}>Kopyamın bilgi bankası</h2>
+          <p className="muted">
+            Kopyanız konuyu sizin notlarınızdan, sizin yönteminizle anlatır. Ders notlarınızı, konu anlatımlarınızı, soru kâğıtlarınızı yükleyin.
+            {d.twin?.strict ?? true
+              ? " Sıkı mod açık: kopya burada olmayan konuyu anlatmaz, öğrenciyi size veya uzman AI öğretmene yönlendirir."
+              : " Sıkı mod kapalı: materyalde olmayanı genel bilgiyle anlatabilir ama bunu öğrenciye söyler."}{" "}
+            Belgeleriniz yalnızca sizde kalır; öğrenci dosyayı göremez, kopya yalnızca ilgili bölümü kullanır.
+          </p>
+          {d.twin ? (
+            <div className="grid">
+              <section className="card">
+                <h3>Belge ekle</h3>
+                <KnowledgeUpload subjects={twinSubjects} />
+                <h3 style={{ marginTop: 18 }}>Belgelerim ({d.sources.length})</h3>
+                {d.sources.length === 0 && <p className="empty">Henüz belge yok.</p>}
+                {d.sources.map((s) => (
+                  <div key={s.id} className="line" style={{ alignItems: "flex-start" }}>
+                    <span>
+                      <b>{s.title}</b>
+                      <br />
+                      <span className="muted small">
+                        {[s.subject_id ? subjectName(s.subject_id) : "Genel", s.topic, `${s.chars.toLocaleString("tr-TR")} karakter`, s.qn ? `${s.qn} soru` : null].filter(Boolean).join(" · ")}
+                      </span>
+                    </span>
+                    <SourceButtons id={s.id} />
+                  </div>
+                ))}
+              </section>
+              <section className="card">
+                <h3>Sorularım ({d.questions.length})</h3>
+                <p className="muted small">Kopya bu soruları öğrenciye sorar ve sizin çözüm yolunuzla anlatır; derslerinde kontrol sorusu olarak kullanır.</p>
+                <QuestionForm subjects={twinSubjects} />
+                {d.questions.slice(0, 30).map((x) => (
+                  <div key={x.id} className="line" style={{ alignItems: "flex-start" }}>
+                    <span style={{ flex: 1 }}>
+                      {x.stem.length > 140 ? x.stem.slice(0, 140) + "…" : x.stem}
+                      <br />
+                      <span className="muted small">
+                        {[x.subject_id ? subjectName(x.subject_id) : null, x.topic, x.choices.length ? `${x.choices.length} şık` : "açık uçlu",
+                          x.answer != null ? `cevap ${"ABCDEF"[x.answer]}` : x.choices.length ? "cevap işaretlenmedi" : null, x.solution ? "çözümlü" : null].filter(Boolean).join(" · ")}
+                      </span>
+                    </span>
+                    <QuestionButtons id={x.id} answer={x.answer} choices={x.choices.length} />
+                  </div>
+                ))}
+                {d.questions.length > 30 && <p className="muted small">ve {d.questions.length - 30} soru daha</p>}
+              </section>
+            </div>
+          ) : (
+            <p className="empty">Önce dijital kopyanızı kaydedin.</p>
+          )}
 
           <h2 style={{ marginTop: 28 }}>Paketlerim</h2>
           <p className="muted">

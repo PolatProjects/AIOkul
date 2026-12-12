@@ -55,9 +55,10 @@ const REVIEW_SCHEMA = {
     factual_ok: { type: "boolean" },
     in_curriculum: { type: "boolean" },
     level_ok: { type: "boolean" },
+    faithful: { type: "boolean" },
     issues: { type: "string" },
   },
-  required: ["solved", "factual_ok", "in_curriculum", "level_ok", "issues"],
+  required: ["solved", "factual_ok", "in_curriculum", "level_ok", "faithful", "issues"],
   additionalProperties: false,
 };
 
@@ -137,7 +138,7 @@ async function generate(uid: string, ctx: AiCtx, subjectId: string, topic: strin
   return clean(JSON.parse(textOf(msg)) as PlanContent, subjectInfo(subjectId).n);
 }
 
-async function review(uid: string, ctx: AiCtx, subjectId: string, topic: string, c: PlanContent) {
+async function review(uid: string, ctx: AiCtx, subjectId: string, topic: string, c: PlanContent, material?: string) {
   const s = subjectInfo(subjectId);
   const body = c.steps
     .map((st, i) =>
@@ -156,19 +157,21 @@ async function review(uid: string, ctx: AiCtx, subjectId: string, topic: string,
 2. Anlatımda ve tahtada bilgi hatası yoksa factual_ok = true.
 3. İçerik ${s.scope} içinde ve konuyla ilgiliyse in_curriculum = true.
 4. Dil ve zorluk ${s.level} seviyesine uygunsa level_ok = true.
-5. Bulduğun her sorunu adım numarasıyla issues alanına kısaca yaz; sorun yoksa "".`,
+5. ${material ? "Ders, aşağıdaki ÖĞRETMEN MATERYALİne sadıksa (materyalde olmayan yöntem, kısayol veya bilgi eklenmemiş, öğretmenin çözüm yolu izlenmişse) faithful = true." : "faithful = true yaz."}
+6. Bulduğun her sorunu adım numarasıyla issues alanına kısaca yaz; sorun yoksa "".${material ? `\n\nÖĞRETMEN MATERYALİ:\n"""\n${material}\n"""` : ""}`,
     messages: [{ role: "user", content: body }],
   });
   const msg = await stream.finalMessage();
   await recordUsage(uid, ctx, "ders", msg.model, msg.usage);
   if (msg.stop_reason !== "end_turn") throw new Error("Ders planı denetlenemedi.");
-  const r = JSON.parse(textOf(msg)) as { solved: { step: number; answer: number }[]; factual_ok: boolean; in_curriculum: boolean; level_ok: boolean; issues: string };
+  const r = JSON.parse(textOf(msg)) as { solved: { step: number; answer: number }[]; factual_ok: boolean; in_curriculum: boolean; level_ok: boolean; faithful: boolean; issues: string };
   const wrong = c.steps
     .map((st, i) => ({ st, i }))
     .filter(({ st }) => st.kind === "soru")
     .filter(({ st, i }) => r.solved.find((x) => x.step === i)?.answer !== st.answer)
     .map(({ i }) => `#${i}: denetçi farklı cevap buldu veya soru tek doğru cevaplı değil`);
-  const ok = r.factual_ok && r.in_curriculum && r.level_ok && !wrong.length && c.steps.filter((x) => x.kind === "soru").length >= 2;
+  if (r.faithful === false) wrong.push("Ders öğretmenin materyalinin dışına çıkıyor (materyalde olmayan yöntem veya bilgi var).");
+  const ok = r.factual_ok && r.in_curriculum && r.level_ok && r.faithful !== false && !wrong.length && c.steps.filter((x) => x.kind === "soru").length >= 2;
   return { ok, issues: [r.issues, ...wrong].filter(Boolean).join("\n") };
 }
 
@@ -201,12 +204,12 @@ export async function createPlan(uid: string, ctx: AiCtx, subjectId: string, top
 }
 
 /** Öğretmenin dijital kopyasının üslubuyla ders planı: aynı denetimden geçer, öğretmen onaylayana kadar taslak kalır. */
-export async function createTwinPlan(uid: string, ctx: AiCtx, teacherId: string, persona: string, subjectId: string, topic: string): Promise<string> {
+export async function createTwinPlan(uid: string, ctx: AiCtx, teacherId: string, persona: string, subjectId: string, topic: string, material?: string): Promise<string> {
   let content = await generate(uid, ctx, subjectId, topic, undefined, persona);
-  let rev = await review(uid, ctx, subjectId, topic, content);
+  let rev = await review(uid, ctx, subjectId, topic, content, material);
   if (!rev.ok) {
     content = await generate(uid, ctx, subjectId, topic, rev.issues, persona);
-    rev = await review(uid, ctx, subjectId, topic, content);
+    rev = await review(uid, ctx, subjectId, topic, content, material);
   }
   if (!rev.ok) throw new Error("Ders planı AI denetiminden geçemedi. Biraz sonra tekrar dene.");
   return asService(async (tx) => {

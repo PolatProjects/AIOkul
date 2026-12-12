@@ -13,18 +13,19 @@ export async function saveTwin(_prev: FormState, fd: FormData): Promise<FormStat
   if (name.length < 2) return { error: "Kopyanıza bir ad verin (örn. “Selin Hoca (AI)”)." };
   const consent = fd.get("onay") === "on";
   const published = fd.get("yayinda") === "on";
+  const strict = fd.get("siki") === "on";
   if (published && !consent) return { error: "Yayına almak için, kopyanın sizin adınızla ve üslubunuzla konuşmasına onay vermelisiniz." };
   try {
     await asUser(uid, async (tx) => {
       const has = (await tx.query("select 1 from public.teacher_profiles where user_id = $1", [uid])).rows.length;
       if (!has) throw new Error("profil");
       await tx.query(
-        `insert into public.teacher_twins (teacher_id, name, style, phrases, samples, rules, published, consent_at, updated_at)
-         values ($1, $2, $3, $4, $5, $6, $7, case when $8 then now() end, now())
+        `insert into public.teacher_twins (teacher_id, name, style, phrases, samples, rules, published, consent_at, updated_at, strict)
+         values ($1, $2, $3, $4, $5, $6, $7, case when $8 then now() end, now(), $9)
          on conflict (teacher_id) do update set name = excluded.name, style = excluded.style, phrases = excluded.phrases,
-           samples = excluded.samples, rules = excluded.rules, published = excluded.published,
+           samples = excluded.samples, rules = excluded.rules, published = excluded.published, strict = excluded.strict,
            consent_at = case when $8 then coalesce(teacher_twins.consent_at, now()) end, updated_at = now()`,
-        [uid, name, txt(fd, "uslup", 3000), txt(fd, "ifadeler", 1500), txt(fd, "ornekler", 8000), txt(fd, "kurallar", 1500), published, consent],
+        [uid, name, txt(fd, "uslup", 3000), txt(fd, "ifadeler", 1500), txt(fd, "ornekler", 8000), txt(fd, "kurallar", 1500), published, consent, strict],
       );
     });
   } catch (e) {
@@ -114,4 +115,53 @@ export async function saveReview(teacherId: string, rating: number, comment: str
   revalidatePath(`/kopya/${teacherId}`);
   revalidatePath("/ozel-ders");
   return null;
+}
+
+// Bilgi bankası: belge silme, elle soru ekleme, soru silme ve cevap anahtarı.
+export async function deleteSource(id: string): Promise<void> {
+  const uid = await requireUser();
+  await asUser(uid, (tx) => tx.query("delete from public.twin_sources where id = $1 and teacher_id = $2", [id, uid]));
+  revalidatePath("/ogretmenlik");
+}
+
+export async function addQuestion(_prev: FormState, fd: FormData): Promise<FormState> {
+  const uid = await requireUser();
+  const stem = txt(fd, "soru", 4000);
+  if (stem.length < 5) return { error: "Soru metnini yazın." };
+  const choices = String(fd.get("siklar") ?? "")
+    .split("\n")
+    .map((x) => x.replace(/^\s*[A-Fa-f][\).:-]\s*/, "").trim())
+    .filter(Boolean)
+    .slice(0, 6)
+    .map((x) => x.slice(0, 500));
+  if (choices.length === 1) return { error: "En az iki şık yazın ya da şık alanını boş bırakın (açık uçlu soru)." };
+  const letter = String(fd.get("dogru") ?? "").trim().toUpperCase();
+  const answer = letter ? "ABCDEF".indexOf(letter) : -1;
+  if (choices.length && (answer < 0 || answer >= choices.length)) return { error: "Doğru şıkkı seçin." };
+  const subject = String(fd.get("ders") ?? "") || null;
+  const topic = String(fd.get("konu") ?? "").trim().slice(0, 200) || null;
+  try {
+    await asUser(uid, (tx) =>
+      tx.query(
+        `insert into public.twin_questions (teacher_id, subject_id, topic, stem, choices, answer, solution) values ($1, $2, $3, $4, $5, $6, $7)`,
+        [uid, subject, topic, stem, JSON.stringify(choices), choices.length ? answer : null, txt(fd, "cozum", 5000)],
+      ),
+    );
+  } catch {
+    return { error: "Soru kaydedilemedi. Önce dijital kopyanızı kaydedin." };
+  }
+  revalidatePath("/ogretmenlik");
+  return { ok: "Soru eklendi." };
+}
+
+export async function deleteQuestion(id: string): Promise<void> {
+  const uid = await requireUser();
+  await asUser(uid, (tx) => tx.query("delete from public.twin_questions where id = $1 and teacher_id = $2", [id, uid]));
+  revalidatePath("/ogretmenlik");
+}
+
+export async function setQuestionAnswer(id: string, answer: number): Promise<void> {
+  const uid = await requireUser();
+  await asUser(uid, (tx) => tx.query("update public.twin_questions set answer = $2 where id = $1 and teacher_id = $3", [id, answer, uid]));
+  revalidatePath("/ogretmenlik");
 }

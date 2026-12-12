@@ -2,7 +2,7 @@
 // Öğretmen tarafı: dijital kopya formu, kopyaya ders hazırlatma, kopya dersleri ve paketler.
 import { useActionState, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { savePackage, saveTwin, setPackagePublished, setTwinLesson } from "../twin-actions";
+import { addQuestion, deleteQuestion, deleteSource, savePackage, saveTwin, setPackagePublished, setQuestionAnswer, setTwinLesson } from "../twin-actions";
 import type { FormState } from "../actions";
 
 function Msg({ s }: { s: FormState }) {
@@ -11,7 +11,7 @@ function Msg({ s }: { s: FormState }) {
   return null;
 }
 
-type T = { name: string; style: string; phrases: string; samples: string; rules: string; published: boolean; consent: boolean };
+type T = { name: string; style: string; phrases: string; samples: string; rules: string; strict: boolean; published: boolean; consent: boolean };
 
 export function TwinForm({ t }: { t: T }) {
   const [state, action, pending] = useActionState(saveTwin, {});
@@ -44,6 +44,10 @@ export function TwinForm({ t }: { t: T }) {
         <label style={{ display: "flex", gap: 6 }}>
           <input type="checkbox" name="yayinda" defaultChecked={t.published} style={{ width: "auto" }} />
           <b>Paket alan öğrencilere açık</b>
+        </label>
+        <label style={{ display: "flex", gap: 6 }}>
+          <input type="checkbox" name="siki" defaultChecked={t.strict} style={{ width: "auto" }} />
+          <span><b>Kopyam yalnızca benim materyalime dayansın</b> (önerilir): bilgi bankanızda olmayan konuyu anlatmaz, sizin çözüm yolunuzdan başka yol önermez.</span>
         </label>
       </div>
       <button className="p" disabled={pending}>{pending ? "Kaydediliyor…" : "Kopyayı kaydet"}</button>
@@ -142,5 +146,137 @@ export function PackageToggle({ id, published }: { id: string; published: boolea
     <button className="s" disabled={pending} onClick={() => start(() => setPackagePublished(id, !published))}>
       {published ? "Satıştan kaldır" : "Satışa çıkar"}
     </button>
+  );
+}
+
+type Subj = { id: string; label: string; topics: string[] };
+
+function SubjectTopic({ subjects, required }: { subjects: Subj[]; required?: boolean }) {
+  const [sub, setSub] = useState(subjects[0]?.id ?? "");
+  const topics = subjects.find((s) => s.id === sub)?.topics ?? [];
+  return (
+    <div className="row">
+      <label style={{ flex: 1 }}>
+        Ders
+        <select name="ders" value={sub} onChange={(e) => setSub(e.target.value)}>
+          {!required && <option value="">Genel</option>}
+          {subjects.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+        </select>
+      </label>
+      <label style={{ flex: 1 }}>
+        Konu
+        <select name="konu" key={sub}>
+          <option value="">Birden çok konu / genel</option>
+          {topics.map((t) => <option key={t}>{t}</option>)}
+        </select>
+      </label>
+    </div>
+  );
+}
+
+export function KnowledgeUpload({ subjects }: { subjects: Subj[] }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<FormState>({});
+  const [n, setN] = useState(0);
+  const router = useRouter();
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy(true);
+    setMsg({});
+    try {
+      const r = await fetch("/api/kopya/belge", { method: "POST", body: new FormData(e.currentTarget) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Yüklenemedi.");
+      setMsg({ ok: `Eklendi: ${j.chars.toLocaleString("tr-TR")} karakter${j.aiUsed ? " (taranmış belge AI ile yazıya döküldü)" : ""}${j.cut ? ". Belge uzun olduğu için ilk 200.000 karakter alındı" : ""}.` });
+      setN((x) => x + 1);
+      router.refresh();
+    } catch (err) {
+      setMsg({ error: err instanceof Error ? err.message : "Yüklenemedi." });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form onSubmit={submit} key={n}>
+      <label>Başlık<input name="baslik" placeholder="Örn. Limit konu anlatımım (boş bırakırsanız dosya adı)" /></label>
+      <SubjectTopic subjects={subjects} />
+      <label>
+        Dosya (PDF, Word, metin ya da not fotoğrafı)
+        <input type="file" name="dosya" accept=".pdf,.docx,.txt,.md,image/jpeg,image/png,image/webp" />
+      </label>
+      <label>
+        ya da metni yapıştırın
+        <textarea className="full" name="metin" rows={4} placeholder="Konu anlatımınız, ders notunuz, çözüm yöntemleriniz…" />
+      </label>
+      <button className="p" disabled={busy}>{busy ? "Okunuyor… (taranmış belgede 1-2 dk)" : "Bilgi bankasına ekle"}</button>
+      <Msg s={msg} />
+    </form>
+  );
+}
+
+export function SourceButtons({ id }: { id: string }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<FormState>({});
+  const [pending, start] = useTransition();
+  const router = useRouter();
+  async function extract() {
+    setBusy(true);
+    setMsg({});
+    try {
+      const r = await fetch("/api/kopya/sorular", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source: id }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Ayıklanamadı.");
+      setMsg({ ok: j.count ? `${j.count} soru eklendi${j.noAnswer ? `; ${j.noAnswer} sorunun cevabını siz işaretleyin` : ""}.` : "Bu belgede soru bulunamadı." });
+      router.refresh();
+    } catch (e) {
+      setMsg({ error: e instanceof Error ? e.message : "Ayıklanamadı." });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <span style={{ textAlign: "right" }}>
+      <span className="row" style={{ gap: 6, justifyContent: "flex-end" }}>
+        <button className="s" disabled={busy} onClick={extract}>{busy ? "Ayıklanıyor…" : "Sorularını ayıkla"}</button>
+        <button className="s" disabled={pending} onClick={() => start(() => deleteSource(id))}>Sil</button>
+      </span>
+      <Msg s={msg} />
+    </span>
+  );
+}
+
+export function QuestionForm({ subjects }: { subjects: Subj[] }) {
+  const [state, action, pending] = useActionState(addQuestion, {});
+  return (
+    <form action={action} key={state.ok}>
+      <SubjectTopic subjects={subjects} required />
+      <label>Soru<textarea className="full" name="soru" rows={3} required /></label>
+      <label>Şıklar (her satıra bir şık; açık uçlu soruda boş bırakın)<textarea className="full" name="siklar" rows={4} placeholder={"A) 6\nB) 8\nC) 9"} /></label>
+      <label style={{ maxWidth: 200 }}>
+        Doğru şık
+        <select name="dogru" defaultValue="">
+          <option value="">-</option>
+          {"ABCDEF".split("").map((l) => <option key={l}>{l}</option>)}
+        </select>
+      </label>
+      <label>Sizin çözüm yolunuz (kopya öğrenciye bu yolu gösterir)<textarea className="full" name="cozum" rows={3} /></label>
+      <button className="p" disabled={pending}>{pending ? "Ekleniyor…" : "Soruyu ekle"}</button>
+      <Msg s={state} />
+    </form>
+  );
+}
+
+export function QuestionButtons({ id, answer, choices }: { id: string; answer: number | null; choices: number }) {
+  const [pending, start] = useTransition();
+  return (
+    <span className="row" style={{ gap: 6 }}>
+      {answer == null && choices > 0 && (
+        <select defaultValue="" disabled={pending} onChange={(e) => e.target.value !== "" && start(() => setQuestionAnswer(id, Number(e.target.value)))} style={{ width: "auto" }}>
+          <option value="">Cevabı işaretle</option>
+          {Array.from({ length: choices }, (_, i) => <option key={i} value={i}>{"ABCDEF"[i]}</option>)}
+        </select>
+      )}
+      <button className="s" disabled={pending} onClick={() => start(() => deleteQuestion(id))}>Sil</button>
+    </span>
   );
 }

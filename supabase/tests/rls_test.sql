@@ -23,6 +23,7 @@ alter table auth.users add column email text, add column raw_user_meta_data json
 \i supabase/migrations/0013_cozum_aliskanliklari.sql
 \i supabase/migrations/0014_dijital_kopya_ve_paketler.sql
 \i supabase/migrations/0015_dunya_kampusu.sql
+\i supabase/migrations/0016_kopya_bilgi_bankasi.sql
 grant usage on schema public, auth to authenticated;
 grant all on all tables in schema public to authenticated;
 grant execute on all functions in schema public, auth to authenticated;
@@ -813,6 +814,33 @@ insert into r select 'veli izni olmayan ogrenci kampusu goremez', count(*) = 0 f
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
 insert into r select 'veli kampus mesajlarini goremez', count(*) = 0 from public.campus_posts;
 insert into r select 'baskasi raporu goremez', count(*) = 0 from public.campus_reports;
+
+-- Kopyanın bilgi bankası
+reset role;
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a2');
+insert into public.twin_sources (teacher_id, title, subject_id, topic, content) values
+ ('00000000-0000-0000-0000-0000000000a2', 'Üslü sayılar notum', 'tyt-tm', 'Üslü Sayılar', 'GIZLI-NOT: üs, tabanın kendisiyle kaç kez çarpıldığını gösterir.');
+insert into public.twin_questions (teacher_id, subject_id, topic, stem, choices, answer, solution) values
+ ('00000000-0000-0000-0000-0000000000a2', 'tyt-tm', 'Üslü Sayılar', '2 üssü 3 kaçtır?', '["6","8","9"]', 1, 'Üç tane ikiyi çarp.');
+insert into r select 'ogretmen kendi belgesini ve sorusunu gorur', (select count(*) from public.twin_sources) = 1 and (select count(*) from public.twin_questions) = 1;
+do $$ begin
+  begin
+    insert into public.twin_sources (teacher_id, title, content) values ('00000000-0000-0000-0000-0000000000a1', 'Başkasının', 'yirmi karakterden uzun bir metin');
+    insert into r values ('ogretmen baskasinin kopyasina belge ekleyemez', false);
+  exception when others then insert into r values ('ogretmen baskasinin kopyasina belge ekleyemez', true);
+  end;
+  begin
+    insert into public.twin_questions (teacher_id, stem, choices, answer) values ('00000000-0000-0000-0000-0000000000a2', 'Geçersiz cevap', '["a","b"]', 3);
+    insert into r values ('cevap sikki siklarin disinda olamaz', false);
+  exception when others then insert into r values ('cevap sikki siklarin disinda olamaz', true);
+  end;
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+insert into r select 'abone ogrenci ogretmenin belgesini dogrudan goremez', count(*) = 0 from public.twin_sources;
+insert into r select 'abone ogrenci ogretmenin soru cevaplarini dogrudan goremez', count(*) = 0 from public.twin_questions;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+insert into r select 'okul yoneticisi ogretmenin belgesini goremez', count(*) = 0 from public.twin_sources;
 
 -- Anonim erişim yok
 grant insert on r to anon;

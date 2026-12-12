@@ -7,6 +7,7 @@ import { areasFor } from "@/lib/curriculum";
 import { loadSettings } from "@/lib/student";
 import { findLesson, lessonPrompt, loadLesson } from "@/lib/lesson";
 import { loadTwin, twinChatPrompt, type Twin } from "@/lib/twin";
+import { knowledgePrompt, loadKnowledge } from "@/lib/twin-knowledge";
 import { subjectName, subjectsFor } from "@/lib/curriculum";
 
 export const dynamic = "force-dynamic";
@@ -53,6 +54,13 @@ export async function POST(req: Request) {
     lessonText = lessonPrompt(await asUser(uid, (tx) => loadLesson(tx, uid, found.subject, found.topic)));
   }
 
+  // Kopya: öğretmenin bilgi bankasından bu soruyla ilgili bölümler (öğretmenin çizgisi).
+  let knowledge = "";
+  if (twin) {
+    const lastUser = messages.filter((m) => m.role === "user").slice(-2).map((m) => m.content).join("\n");
+    knowledge = knowledgePrompt(await loadKnowledge(twin.teacher_id), twin.strict, lastUser, { subject: body?.lesson?.subject, topic: body?.lesson?.topic });
+  }
+
   const enc = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -71,6 +79,7 @@ export async function POST(req: Request) {
               ? { type: "text", text: twinChatPrompt(twin, settings.grade, twin.subjects.map(subjectName).join(", ")), cache_control: { type: "ephemeral" } }
               : { type: "text", text: teacherPrompt(teacher, settings.grade, keys), cache_control: { type: "ephemeral" } },
             { type: "text", text: `Öğrenci hakkında bildiklerin:\n${context}` },
+            ...(knowledge ? [{ type: "text" as const, text: knowledge }] : []),
             ...(lessonText ? [{ type: "text" as const, text: lessonText }] : []),
           ],
           messages,
