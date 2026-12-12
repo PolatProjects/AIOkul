@@ -192,7 +192,7 @@ export default async function Panel() {
             )}
             {isStudent && (
               <section className="card">
-                <h2>Hata profilim</h2>
+                <h2>Hata profilim <a className="small" href="/gelisim">Ayrıntı →</a></h2>
                 {data.errors.length ? (
                   <div className="bars">
                     {data.errors.map((e) => (
@@ -241,7 +241,7 @@ export default async function Panel() {
                 </p>
                 {data.children.map((c) => (
                   <div key={c.id} style={{ marginBottom: 12 }}>
-                    <h3>{c.full_name}</h3>
+                    <h3>{c.full_name} <a className="small" href={`/gelisim?s=${c.id}`}>Gelişimini gör →</a></h3>
                     {([["ai_ogretmen", "AI öğretmen ve fotoğrafla çözüm analizi", c.ai], ["kamera", "Canlı kamera oturumları", c.kamera]] as const).map(([k, label, on]) => (
                       <form key={k} action={setAiConsent} className="consent">
                         <input type="hidden" name="student" value={c.id} />
@@ -272,7 +272,7 @@ export default async function Panel() {
                 <div className="grid">
                   {others.map(([id, list]) => (
                     <div key={id} className="card">
-                      <h3>{list[0].full_name ?? "Öğrenci"}</h3>
+                      <h3>{list[0].full_name ?? "Öğrenci"} <a className="small" href={`/gelisim?s=${id}`}>Gelişim →</a></h3>
                       {examList(list)}
                       {data.attempts.filter((a) => a.student_id === id).length > 0 && (
                         <>

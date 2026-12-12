@@ -187,3 +187,16 @@ input[type="radio"], input[type="checkbox"] { width: auto; min-height: 0; paddin
 .lesson-side hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 .lesson-side textarea { width: 100%; }
 .plan-preview { font-size: 14px; line-height: 1.5; } .plan-preview li { margin: 6px 0; }
+
+/* Gelişim sayfası */
+.stats { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); margin: 12px 0 16px; }
+.stat { background: #fff; border: 1px solid var(--line, #e6e1d6); border-radius: 12px; padding: 12px 14px; display: grid; gap: 2px; }
+.stat b { font-size: 24px; }
+.stat span { color: var(--mute); font-size: 13px; }
+.stat em { font-style: normal; display: block; }
+.bar.wide { grid-template-columns: 120px minmax(0, 1fr) 54px; }
+details.session { border-top: 1px solid var(--line, #e6e1d6); padding: 10px 0; }
+details.session summary { cursor: pointer; }
+ol.steps { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 6px; }
+ol.steps li.bad > span:first-child { color: var(--red); }
+ol.steps li.good > span:first-child { color: var(--ok); }
