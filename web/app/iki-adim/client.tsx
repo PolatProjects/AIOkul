@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 type Phase = { k: "yukleniyor" } | { k: "kur"; factorId: string; qr: string; secret: string } | { k: "dogrula"; factorId: string } | { k: "hata"; msg: string };
@@ -10,8 +10,12 @@ export function MfaClient({ next }: { next: string }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const started = useRef(false);
 
   useEffect(() => {
+    // Geliştirme modunda React bu etkiyi iki kez çalıştırır; kurulum yalnızca bir kez başlasın.
+    if (started.current) return;
+    started.current = true;
     const sb = supabaseBrowser();
     (async () => {
       const { data, error } = await sb.auth.mfa.listFactors();
@@ -20,8 +24,11 @@ export function MfaClient({ next }: { next: string }) {
       if (verified) return setPhase({ k: "dogrula", factorId: verified.id });
       // Yarım kalmış kurulumları temizle, yenisini başlat.
       for (const f of data.all.filter((f) => f.status === "unverified")) await sb.auth.mfa.unenroll({ factorId: f.id });
-      const en = await sb.auth.mfa.enroll({ factorType: "totp", friendlyName: `AIOkul ${new Date().toISOString().slice(0, 10)}` });
-      if (en.error || !en.data) return setPhase({ k: "hata", msg: "İki adımlı doğrulama başlatılamadı. Supabase'te MFA (TOTP) açık olmalı." });
+      const en = await sb.auth.mfa.enroll({ factorType: "totp", friendlyName: `AIOkul ${new Date().toISOString().slice(0, 16).replace("T", " ")} ${Math.random().toString(36).slice(2, 6)}` });
+      if (en.error || !en.data) {
+        console.error("MFA enroll", en.error);
+        return setPhase({ k: "hata", msg: `İki adımlı doğrulama başlatılamadı (${en.error?.message ?? "bilinmeyen hata"}). Sayfayı yenileyip tekrar dene.` });
+      }
       setPhase({ k: "kur", factorId: en.data.id, qr: en.data.totp.qr_code, secret: en.data.totp.secret });
     })();
   }, []);
