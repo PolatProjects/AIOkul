@@ -5,6 +5,7 @@ import { currentUserId } from "@/lib/session";
 import { BASE_PROMPT, FALLBACK, GATE_TEXT, MODEL, aiGate, friendlyError, recordUsage, studentContext, teacherPrompt, type TeacherKey } from "@/lib/ai";
 import { areasFor } from "@/lib/curriculum";
 import { loadSettings } from "@/lib/student";
+import { findLesson, lessonPrompt, loadLesson } from "@/lib/lesson";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,7 @@ export async function POST(req: Request) {
   const uid = await currentUserId();
   if (!uid) return new Response("Giriş yapın.", { status: 401 });
 
-  const body = (await req.json().catch(() => null)) as { teacher?: string; messages?: Msg[] } | null;
+  const body = (await req.json().catch(() => null)) as { teacher?: string; messages?: Msg[]; lesson?: { subject?: string; topic?: string } } | null;
   const messages = (body?.messages ?? [])
     .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
     .slice(-MAX_TURNS)
@@ -35,6 +36,14 @@ export async function POST(req: Request) {
   const teacher = keys.find((k) => k === body?.teacher);
   if (!teacher) return new Response("Öğretmen seçin.", { status: 400 });
 
+  // Ders modu: konu öğrencinin sınıfında ve bu öğretmenin alanında olmalı.
+  let lessonText = "";
+  if (body?.lesson) {
+    const found = findLesson(settings.grade, settings.track, teacher, body.lesson.subject, body.lesson.topic);
+    if (!found) return new Response("Bu konu bu öğretmenin dersi değil.", { status: 400 });
+    lessonText = lessonPrompt(await asUser(uid, (tx) => loadLesson(tx, uid, found.subject, found.topic)));
+  }
+
   const enc = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -51,6 +60,7 @@ export async function POST(req: Request) {
             { type: "text", text: BASE_PROMPT },
             { type: "text", text: teacherPrompt(teacher, settings.grade, keys), cache_control: { type: "ephemeral" } },
             { type: "text", text: `Öğrenci hakkında bildiklerin:\n${context}` },
+            ...(lessonText ? [{ type: "text" as const, text: lessonText }] : []),
           ],
           messages,
         });

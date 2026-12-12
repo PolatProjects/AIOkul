@@ -78,3 +78,16 @@ export async function saveSettings(_prev: FormState, formData: FormData): Promis
   revalidatePath("/", "layout");
   return { ok: "Kaydedildi. Bu haftanın planı yeni ayarlara göre yeniden oluşturuldu." };
 }
+
+export async function setTopicNote(subjectId: string, topic: string, note: string) {
+  const uid = await requireUser();
+  if (!validTopic(subjectId, topic)) return;
+  await asUser(uid, (tx) =>
+    tx.query(
+      `insert into public.topic_progress (student_id, subject_id, topic, student_note, updated_at) values ($1, $2, $3, $4, now())
+       on conflict (student_id, subject_id, topic) do update set student_note = excluded.student_note, updated_at = now()`,
+      [uid, subjectId, topic, note.trim().slice(0, 600)],
+    ),
+  );
+  revalidatePath("/konular");
+}

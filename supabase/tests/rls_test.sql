@@ -18,6 +18,7 @@ alter table auth.users add column email text, add column raw_user_meta_data json
 \i supabase/migrations/0008_canli_kamera.sql
 \i supabase/migrations/0009_kimlik_ve_roller.sql
 \i supabase/migrations/0010_yetki_verileri.sql
+\i supabase/migrations/0011_ai_ders_notlari.sql
 grant usage on schema public, auth to authenticated;
 grant all on all tables in schema public to authenticated;
 grant execute on all functions in schema public, auth to authenticated;
@@ -607,6 +608,31 @@ insert into public.guardian_invites (code, student_id, kind) values ('KOC123', a
 select pg_temp.jwt('00000000-0000-0000-0000-000000000105', 'ogretmen@ornek.com', 'aal1');
 select public.accept_guardian_invite('koc123');
 insert into r select 'koc kodla ogrenciye baglanir', count(*) = 1 from public.coachings where student_id = '00000000-0000-0000-0000-000000000101';
+
+-- AI ders notları: öğrenci kendi durumunu ve notunu yazar, AI alanlarını yazamaz
+select pg_temp.jwt('00000000-0000-0000-0000-000000000101', 'yeni@ornek.com', 'aal1');
+insert into public.topic_progress (student_id, subject_id, topic, status, student_note)
+  values (auth.uid(), 'tyt-tm', 'Üslü sayılar', 'calisiyor', 'kurallari tekrar et');
+insert into r select 'ogrenci konu notunu yazar', count(*) = 1 from public.topic_progress where student_note = 'kurallari tekrar et';
+do $$ begin
+  begin
+    update public.topic_progress set ai_status = 'bitti', ai_note = 'sahte' where student_id = auth.uid();
+    insert into r values ('ogrenci AI durumunu degistiremez', false);
+  exception when others then insert into r values ('ogrenci AI durumunu degistiremez', true);
+  end;
+  begin
+    insert into public.topic_progress (student_id, subject_id, topic, ai_status) values (auth.uid(), 'tyt-tm', 'Kümeler', 'bitti');
+    insert into r values ('ogrenci AI durumuyla kayit acamaz', false);
+  exception when others then insert into r values ('ogrenci AI durumuyla kayit acamaz', true);
+  end;
+end $$;
+reset role;
+update public.topic_progress set ai_status = 'tekrar', ai_note = 'Kuralları karıştırıyor', lesson_count = 1
+  where student_id = '00000000-0000-0000-0000-000000000101';
+set role authenticated;
+insert into r select 'sunucu AI notunu yazar, ogrenci gorur', ai_note = 'Kuralları karıştırıyor' from public.topic_progress;
+select pg_temp.jwt('00000000-0000-0000-0000-000000000106', 'baskasi@ornek.com', 'aal1');
+insert into r select 'baskasi AI ders notunu goremez', count(*) = 0 from public.topic_progress where student_id = '00000000-0000-0000-0000-000000000101';
 
 -- Anonim erişim yok
 grant insert on r to anon;

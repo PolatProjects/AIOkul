@@ -158,6 +158,35 @@ export async function asUser<T>(userId: string, fn: (tx: Tx) => Promise<T>): Pro
   });
 }
 
+/**
+ * Sunucunun kendi yetkisiyle (RLS dışında) çalışır. Yalnızca kullanıcı girdisinden bağımsız, sunucunun
+ * ürettiği kayıtlar için kullanın (ör. AI öğretmenin ders değerlendirmesi). Kimin adına yazıldığını
+ * çağıran kod kesinleştirmelidir.
+ */
+export async function asService<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+  if (SUPABASE) {
+    return (await pg().begin(async (sql) => {
+      const tx: Tx = {
+        async query<R>(text: string, params: unknown[] = []) {
+          const res = await sql.unsafe(text, params as never[]);
+          return { rows: res as unknown as R[], affectedRows: res.count ?? 0 };
+        },
+      };
+      return fn(tx);
+    })) as T;
+  }
+  const db = await getDb();
+  return db.transaction(async (t) => {
+    const tx: Tx = {
+      async query<R>(text: string, params: unknown[] = []) {
+        const res = await t.query<R>(text, params);
+        return { rows: res.rows, affectedRows: res.affectedRows ?? 0 };
+      },
+    };
+    return fn(tx);
+  });
+}
+
 /** Giriş ekranı için örnek kişiler (RLS dışında, yalnızca geliştirme). */
 export async function demoPeople() {
   const db = await getDb();

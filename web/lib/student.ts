@@ -28,6 +28,17 @@ export async function loadStatus(tx: Tx, uid: string) {
   return new Map(r.rows.map((x) => [`${x.subject_id}|${x.topic}`, x.status]));
 }
 
+export type Progress = { status: Status; ai_status: Status; ai_note: string; student_note: string; ai_updated_at: string | null; lesson_count: number };
+/** Konu başına öğrencinin ve AI öğretmenin durumu, notlar. Anahtar: "ders|konu". */
+export async function loadProgress(tx: Tx, uid: string) {
+  const r = await tx.query<Progress & { subject_id: string; topic: string }>(
+    `select subject_id, topic, status, ai_status, ai_note, student_note, ai_updated_at::text, lesson_count
+     from public.topic_progress where student_id = $1`,
+    [uid],
+  );
+  return new Map(r.rows.map((x) => [`${x.subject_id}|${x.topic}`, x as Progress]));
+}
+
 async function lastSections(tx: Tx, uid: string, kind: string) {
   const r = await tx.query<{ name: string; questions: number; net: string }>(
     `select s.name, s.questions, s.net::text from public.exam_sections s

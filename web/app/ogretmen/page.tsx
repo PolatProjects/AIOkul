@@ -4,6 +4,7 @@ import { aiPage } from "@/lib/ai-page";
 import { COACH, teacherName, type TeacherKey } from "@/lib/ai";
 import { AREAS, areasFor, gradeLabel, subjectsFor, targetExam } from "@/lib/curriculum";
 import { Chat } from "./client";
+import { findLesson } from "@/lib/lesson";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,7 @@ function starters(key: TeacherKey, grade: number, topics: string[]): string[] {
   ];
 }
 
-export default async function Ogretmen({ searchParams }: { searchParams: Promise<{ o?: string }> }) {
+export default async function Ogretmen({ searchParams }: { searchParams: Promise<{ o?: string; ders?: string; konu?: string }> }) {
   const sp = await searchParams;
   const { head, blocked, settings } = await aiPage();
   const { grade, track } = settings;
@@ -37,6 +38,11 @@ export default async function Ogretmen({ searchParams }: { searchParams: Promise
   const keys: TeacherKey[] = [...areas, "koc"];
   const active = keys.find((k) => k === sp.o) ?? null;
   const subjects = subjectsFor(grade, track);
+  const lesson = active && sp.ders ? findLesson(grade, track, active, sp.ders, sp.konu) : null;
+  const nextTopic = lesson ? lesson.subject.topics[lesson.subject.topics.indexOf(lesson.topic) + 1] : undefined;
+  const nextHref = lesson && nextTopic
+    ? `/ogretmen?o=${active}&ders=${encodeURIComponent(lesson.subject.id)}&konu=${encodeURIComponent(nextTopic)}`
+    : null;
   const topicsOf = (k: TeacherKey) => subjects.filter((s) => s.area === k).flatMap((s) => s.topics);
   const subjectsOf = (k: TeacherKey) =>
     k === "koc" ? "Plan, motivasyon, sınav stratejisi" : subjects.filter((s) => s.area === k).map((s) => `${s.exam} ${s.name}`).join(", ");
@@ -68,9 +74,35 @@ export default async function Ogretmen({ searchParams }: { searchParams: Promise
           </div>
           {active ? (
             <>
-              <h3 style={{ marginTop: 18 }}>{teacherName(active)}</h3>
-              <p className="muted small">Uzmanlığı: {active === "koc" ? COACH.expertise : AREAS[active].expertise}</p>
-              {!blocked && <Chat key={active} teacher={active} starters={starters(active, grade, topicsOf(active))} />}
+              <div className="row between" style={{ marginTop: 18 }}>
+                <h3 style={{ margin: 0 }}>{teacherName(active)}</h3>
+                {active !== "koc" && (
+                  <span className="row">
+                    <Link className={`btn s${lesson ? "" : " on"}`} href={`/ogretmen?o=${active}`}>Serbest soru</Link>
+                    <Link className={`btn s${lesson ? " on" : ""}`} href="/konular">Müfredata göre ders</Link>
+                  </span>
+                )}
+              </div>
+              {lesson ? (
+                <p className="note" style={{ marginTop: 8 }}>
+                  <b>Ders: {lesson.subject.exam} {lesson.subject.name} · {lesson.topic}</b>
+                  <br />
+                  <span className="small">Öğretmen konuyu adım adım anlatacak, birlikte örnek çözeceksiniz ve sonunda 3 kontrol sorusu soracak. Bitince “Dersi bitir”e bas; değerlendirme Konular sayfasına not olarak düşer.</span>
+                </p>
+              ) : (
+                <p className="muted small">Uzmanlığı: {active === "koc" ? COACH.expertise : AREAS[active].expertise}</p>
+              )}
+              {!blocked &&
+                (lesson ? (
+                  <Chat
+                    key={`${active}-${lesson.subject.id}-${lesson.topic}`}
+                    teacher={active}
+                    starters={["Derse başlayalım."]}
+                    lesson={{ subject: lesson.subject.id, topic: lesson.topic, nextHref }}
+                  />
+                ) : (
+                  <Chat key={active} teacher={active} starters={starters(active, grade, topicsOf(active))} />
+                ))}
             </>
           ) : (
             <p className="empty" style={{ marginTop: 16 }}>Konuşmak istediğin öğretmeni seç.</p>

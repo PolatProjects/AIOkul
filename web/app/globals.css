@@ -144,3 +144,21 @@ input[type="radio"], input[type="checkbox"] { width: auto; min-height: 0; paddin
 .typecard input { margin-top: 3px; }
 .typecard > span { display: flex; flex-direction: column; gap: 2px; }
 .row label:has(> input[type="radio"]) { display: flex; gap: 6px; align-items: center; }
+
+/* Konular: AI dersi */
+.topic2 { border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.topic2 .topic { grid-template-columns: minmax(0, 1fr) auto; }
+.topic2 .topic select { width: 150px; }
+.topic2 .tag { margin-left: 8px; font-size: 11px; }
+.tag.ai-bitti { background: #dcefe3; color: var(--ok); }
+.tag.ai-tekrar { background: #f9e1dc; color: var(--red); }
+.tag.ai-calisiyor { background: #fdf0d2; }
+.ai-note { margin: 0 0 4px 12px; font-size: 13px; color: var(--board); font-style: italic; }
+.topic-note { margin: 0 0 4px 12px; width: calc(100% - 12px); min-height: 30px; padding: 4px 8px; font-size: 13px; border-style: dashed; background: transparent; }
+.topic-note:focus { border-style: solid; background: #fff; }
+.next-lessons { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.next-lesson { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; text-decoration: none; color: inherit; background: #fff; }
+.next-lesson:hover { border-color: var(--board); }
+.next-lesson .small:last-child { color: var(--board); margin-top: 4px; }
+@media (max-width: 600px) { .topic2 .topic { grid-template-columns: 1fr; } }
+.btn.s.on { background: var(--board); color: #fff; border-color: var(--board); }

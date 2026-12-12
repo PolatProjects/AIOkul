@@ -1,11 +1,19 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
 
 type Msg = { role: "user" | "assistant"; content: string };
 
-export function Chat({ teacher, starters }: { teacher: string; starters: string[] }) {
+type LessonProp = { subject: string; topic: string; nextHref: string | null };
+type Result = { status: string; note: string; asked: number; correct: number };
+const RESULT: Record<string, string> = { bitti: "Konuyu öğrendin", tekrar: "Bu konuyu tekrar etmekte fayda var", calisiyor: "Ders yarıda kaldı, sonra devam edebilirsin" };
+
+export function Chat({ teacher, starters, lesson }: { teacher: string; starters: string[]; lesson?: LessonProp }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [result, setResult] = useState<Result | null>(null);
+  const [ending, setEnding] = useState(false);
+  const [endErr, setEndErr] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
@@ -21,7 +29,7 @@ export function Chat({ teacher, starters }: { teacher: string; starters: string[
       const res = await fetch("/api/ogretmen", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ teacher, messages: history }),
+        body: JSON.stringify({ teacher, messages: history, lesson: lesson ? { subject: lesson.subject, topic: lesson.topic } : undefined }),
       });
       if (!res.ok || !res.body) {
         const err = await res.text();
@@ -45,6 +53,42 @@ export function Chat({ teacher, starters }: { teacher: string; starters: string[
     }
   }
 
+  async function finish() {
+    if (!lesson) return;
+    setEnding(true);
+    setEndErr(null);
+    try {
+      const res = await fetch("/api/ders/bitir", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ teacher, lesson: { subject: lesson.subject, topic: lesson.topic }, messages: msgs }),
+      });
+      const j = (await res.json()) as Result & { error?: string };
+      if (!res.ok || j.error) setEndErr(j.error ?? "Değerlendirme yapılamadı.");
+      else setResult(j);
+    } catch {
+      setEndErr("Sunucuya ulaşılamadı.");
+    } finally {
+      setEnding(false);
+    }
+  }
+
+  if (result) {
+    return (
+      <section className="card">
+        <h3>{RESULT[result.status] ?? "Ders kaydedildi"}</h3>
+        {result.asked > 0 && <p className="muted">Kontrol soruları: {result.correct} / {result.asked} doğru</p>}
+        <p className="ai-note" style={{ marginLeft: 0 }}>AI öğretmen: {result.note}</p>
+        <div className="row" style={{ marginTop: 10 }}>
+          <Link className="btn" href="/konular">Konulara dön</Link>
+          {result.status === "bitti" && lesson?.nextHref && <Link className="btn p" href={lesson.nextHref}>Sıradaki konuya geç</Link>}
+          {result.status !== "bitti" && <button onClick={() => { setResult(null); setMsgs([]); }}>Bu konuyu yeniden çalış</button>}
+        </div>
+      </section>
+    );
+  }
+
+  const userTurns = msgs.filter((m) => m.role === "user").length;
   return (
     <section className="card chat">
       {msgs.length === 0 && (
@@ -82,8 +126,16 @@ export function Chat({ teacher, starters }: { teacher: string; starters: string[
         />
         <button className="p" disabled={busy || !text.trim()}>{busy ? "Yazıyor…" : "Gönder"}</button>
       </form>
+      {lesson && userTurns >= 2 && (
+        <div className="row" style={{ marginTop: 8 }}>
+          <button className="p" onClick={finish} disabled={ending || busy}>{ending ? "Değerlendiriliyor…" : "Dersi bitir"}</button>
+          {endErr && <span className="msg-err">{endErr}</span>}
+        </div>
+      )}
       {msgs.length > 0 && (
-        <p className="muted small">Sohbet kaydedilmez; sayfayı yenileyince silinir.</p>
+        <p className="muted small">
+          {lesson ? "Sohbetin kendisi kaydedilmez; ders bitince yalnızca durum ve kısa bir not Konular sayfasına yazılır." : "Sohbet kaydedilmez; sayfayı yenileyince silinir."}
+        </p>
       )}
     </section>
   );

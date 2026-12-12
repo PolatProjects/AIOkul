@@ -53,7 +53,7 @@ export function costUsd(u: { input_tokens?: number | null; output_tokens?: numbe
 type Usage = Parameters<typeof costUsd>[0];
 
 /** Her AI çağrısından sonra harcamayı kaydeder (kişi ve anahtar bazında). */
-export async function recordUsage(uid: string, ctx: AiCtx, feature: "sohbet" | "foto" | "mini_test" | "soru_uret" | "kamera", model: string, u: Usage) {
+export async function recordUsage(uid: string, ctx: AiCtx, feature: "sohbet" | "foto" | "mini_test" | "soru_uret" | "kamera" | "ders", model: string, u: Usage) {
   try {
     await asUser(uid, (tx) =>
       tx.query(
