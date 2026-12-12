@@ -49,6 +49,9 @@ export async function headerInfo(tx: Tx, uid: string) {
   const extra: [string, string][] = [
     ...(tenantAdmin ? ([["/yonetim", "Kurum yönetimi"]] as [string, string][]) : []),
     ...(admin || staff ? ([["/admin", "Platform yönetimi"]] as [string, string][]) : []),
+    ...(admin || staff === "icerik" || roles.some((r) => ["ogretmen", "sinif_ogretmeni", "okul_yoneticisi"].includes(r.role) && r.kind === "okul")
+      ? ([["/ders-onay", "Ders anlatımları"]] as [string, string][])
+      : []),
     ...(SUPABASE ? ([["/hesap", "Hesabım"]] as [string, string][]) : []),
   ];
   const nav: [string, string][] = student

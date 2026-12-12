@@ -107,3 +107,20 @@ export async function removeStaff(fd: FormData) {
   await asUser(uid, (tx) => tx.query("select public.remove_staff($1)", [String(fd.get("id"))])).catch(() => null);
   revalidatePath("/admin");
 }
+
+// ---- Ders anlatımı onayı ----
+export async function decideLesson(fd: FormData) {
+  const uid = await requireUser();
+  const tenant = String(fd.get("kurum") ?? "") || null;
+  await asUser(uid, (tx) =>
+    tx.query("select public.decide_lesson($1, $2, $3, $4)", [String(fd.get("id")), tenant, fd.get("karar") === "onay", String(fd.get("not") ?? "")]),
+  );
+  revalidatePath("/ders-onay");
+}
+
+export async function setLessonApproval(fd: FormData) {
+  const uid = await requireUser();
+  const tenant = String(fd.get("kurum") ?? "") || null;
+  await asUser(uid, (tx) => tx.query("select public.set_lesson_approval($1, $2)", [tenant, fd.get("zorunlu") === "true"]));
+  revalidatePath("/ders-onay");
+}

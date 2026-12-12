@@ -19,6 +19,7 @@ alter table auth.users add column email text, add column raw_user_meta_data json
 \i supabase/migrations/0009_kimlik_ve_roller.sql
 \i supabase/migrations/0010_yetki_verileri.sql
 \i supabase/migrations/0011_ai_ders_notlari.sql
+\i supabase/migrations/0012_ders_anlatimlari.sql
 grant usage on schema public, auth to authenticated;
 grant all on all tables in schema public to authenticated;
 grant execute on all functions in schema public, auth to authenticated;
@@ -633,6 +634,51 @@ set role authenticated;
 insert into r select 'sunucu AI notunu yazar, ogrenci gorur', ai_note = 'Kuralları karıştırıyor' from public.topic_progress;
 select pg_temp.jwt('00000000-0000-0000-0000-000000000106', 'baskasi@ornek.com', 'aal1');
 insert into r select 'baskasi AI ders notunu goremez', count(*) = 0 from public.topic_progress where student_id = '00000000-0000-0000-0000-000000000101';
+
+-- Ders anlatımları: isteğe bağlı öğretmen onayı
+reset role;
+insert into public.lesson_plans (id, subject_id, topic, content) values ('40000000-0000-0000-0000-000000000001', 'tyt-tm', 'Üslü Sayılar', '{}');
+set role authenticated;
+select pg_temp.jwt('00000000-0000-0000-0000-00000000000a', 'ayse@ornek.com', 'aal1');
+insert into r select 'onay kapaliyken ders hazir', public.lesson_state('40000000-0000-0000-0000-000000000001') = 'hazir';
+do $$ begin
+  begin
+    insert into public.lesson_plans (subject_id, topic, content) values ('tyt-tm', 'Kümeler', '{}');
+    insert into r values ('ogrenci ders plani yazamaz', false);
+  exception when others then insert into r values ('ogrenci ders plani yazamaz', true);
+  end;
+end $$;
+select pg_temp.jwt('00000000-0000-0000-0000-00000000000e', 'e@ornek.com', 'aal2');
+do $$ begin
+  begin
+    perform public.set_lesson_approval('10000000-0000-0000-0000-000000000001', true);
+    insert into r values ('baska okul onay ayarini degistiremez', false);
+  exception when others then insert into r values ('baska okul onay ayarini degistiremez', true);
+  end;
+end $$;
+select pg_temp.jwt('00000000-0000-0000-0000-00000000000c', 'c@ornek.com', 'aal2');
+select public.set_lesson_approval('10000000-0000-0000-0000-000000000001', true);
+select pg_temp.jwt('00000000-0000-0000-0000-00000000000a', 'ayse@ornek.com', 'aal1');
+insert into r select 'okul onay isteyince ders bekler', public.lesson_state('40000000-0000-0000-0000-000000000001') = 'onay_bekliyor';
+select pg_temp.jwt('00000000-0000-0000-0000-00000000000e', 'e@ornek.com', 'aal1');
+do $$ begin
+  begin
+    perform public.decide_lesson('40000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', true, '');
+    insert into r values ('baska okul ogretmeni onaylayamaz', false);
+  exception when others then insert into r values ('baska okul ogretmeni onaylayamaz', true);
+  end;
+end $$;
+select pg_temp.jwt('00000000-0000-0000-0000-00000000000d', 'd@ornek.com', 'aal1');
+select public.decide_lesson('40000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', true, 'uygun');
+do $$ begin
+  begin
+    perform public.decide_lesson('40000000-0000-0000-0000-000000000001', null, true, '');
+    insert into r values ('okul ogretmeni platform onayi veremez', false);
+  exception when others then insert into r values ('okul ogretmeni platform onayi veremez', true);
+  end;
+end $$;
+select pg_temp.jwt('00000000-0000-0000-0000-00000000000a', 'ayse@ornek.com', 'aal1');
+insert into r select 'okul ogretmeni onaylayinca ders hazir', public.lesson_state('40000000-0000-0000-0000-000000000001') = 'hazir';
 
 -- Anonim erişim yok
 grant insert on r to anon;

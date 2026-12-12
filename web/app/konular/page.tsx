@@ -9,7 +9,7 @@ import { gradeLabel, subjectGroups, subjectsFor, TRACKS, type Subject } from "@/
 import { TopicNote, TopicSelect } from "./client";
 
 const AI_LABEL: Record<string, string> = { yok: "", calisiyor: "AI: devam ediyor", bitti: "AI: öğrendi", tekrar: "AI: tekrar gerekli" };
-const lessonHref = (s: Subject, t: string) => `/ogretmen?o=${s.area}&ders=${encodeURIComponent(s.id)}&konu=${encodeURIComponent(t)}`;
+const lessonHref = (s: Subject, t: string) => `/ders?o=${s.area}&ders=${encodeURIComponent(s.id)}&konu=${encodeURIComponent(t)}`;
 
 export const dynamic = "force-dynamic";
 

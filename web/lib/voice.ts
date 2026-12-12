@@ -48,16 +48,25 @@ export function useTurkishVoice() {
 }
 
 /** Metni cümle cümle okur (uzun metinde bazı tarayıcıların sesi kesmesini önler, daha doğal duraklar). */
-export function speakTr(text: string, voice: SpeechSynthesisVoice | null) {
-  if (typeof speechSynthesis === "undefined" || !text) return;
+export function speakTr(text: string, voice: SpeechSynthesisVoice | null, opts: { rate?: number; onEnd?: () => void } = {}) {
+  if (typeof speechSynthesis === "undefined" || !text) {
+    opts.onEnd?.();
+    return;
+  }
   speechSynthesis.cancel();
-  const parts = text.match(/[^.!?…]+[.!?…]*/g) ?? [text];
-  for (const p of parts.map((x) => x.trim()).filter(Boolean)) {
+  const parts = (text.match(/[^.!?…]+[.!?…]*/g) ?? [text]).map((x) => x.trim()).filter(Boolean);
+  const base = voice && score(voice) >= 6 ? 1 : 0.95;
+  parts.forEach((p, i) => {
     const u = new SpeechSynthesisUtterance(p);
     u.lang = "tr-TR";
     if (voice) u.voice = voice;
-    u.rate = voice && score(voice) >= 6 ? 1 : 0.95;
+    u.rate = base * (opts.rate ?? 1);
     u.pitch = 1;
+    if (i === parts.length - 1 && opts.onEnd) u.onend = () => opts.onEnd?.();
     speechSynthesis.speak(u);
-  }
+  });
+}
+
+export function stopSpeaking() {
+  if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
 }

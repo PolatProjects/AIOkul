@@ -162,3 +162,28 @@ input[type="radio"], input[type="checkbox"] { width: auto; min-height: 0; paddin
 .next-lesson .small:last-child { color: var(--board); margin-top: 4px; }
 @media (max-width: 600px) { .topic2 .topic { grid-template-columns: 1fr; } }
 .btn.s.on { background: var(--board); color: #fff; border-color: var(--board); }
+
+/* Tahtalı ders */
+.lesson { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 860px) { .lesson { grid-template-columns: 1fr; } }
+.board { background: #1f3b30; color: #f2f1e8; border-radius: 16px; padding: 18px 22px; min-height: 420px; max-height: 75vh; overflow-y: auto; box-shadow: inset 0 0 0 10px #5b4530, inset 0 0 0 12px #3e2f21; font-family: "Comic Sans MS", "Segoe Print", "Chalkboard SE", ui-rounded, system-ui, sans-serif; }
+.board-head { display: flex; justify-content: space-between; opacity: .7; font-size: 13px; margin-bottom: 10px; }
+.board-step { padding: 8px 0 12px; border-bottom: 1px dashed rgba(242,241,232,.18); transition: opacity .3s; }
+.board-step.faded { opacity: .45; }
+.board-step:last-of-type { border-bottom: 0; }
+.b-baslik { font-size: 22px; font-weight: 700; color: #f2b134; margin: 4px 0 6px; }
+.b-metin { font-size: 17px; line-height: 1.5; margin: 3px 0; }
+.b-formul { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 20px; background: rgba(255,255,255,.06); border-radius: 8px; padding: 6px 10px; margin: 6px 0; display: inline-block; }
+.b-madde { font-size: 16px; margin: 3px 0 3px 14px; }
+.b-madde::before { content: "• "; color: #f2b134; }
+.b-vurgu { font-size: 16px; color: #ffd8cf; border-left: 3px solid #e8735a; padding-left: 10px; margin: 6px 0; }
+.b-cizim { display: block; max-width: 100%; width: 360px; background: #f7f5ee; border-radius: 10px; margin: 8px 0; padding: 6px; }
+.board-q { margin-top: 10px; padding-top: 10px; border-top: 2px solid rgba(242,177,52,.5); }
+.choices-row { display: grid; gap: 6px; margin: 8px 0; }
+.bchoice { text-align: left; background: rgba(255,255,255,.08); color: #f2f1e8; border-color: rgba(255,255,255,.25); }
+.bchoice.ok { background: #2f7d4f; border-color: #2f7d4f; }
+.bchoice.no { background: #a33a24; border-color: #a33a24; }
+.lesson-side .say { font-size: 15px; line-height: 1.6; min-height: 60px; }
+.lesson-side hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
+.lesson-side textarea { width: 100%; }
+.plan-preview { font-size: 14px; line-height: 1.5; } .plan-preview li { margin: 6px 0; }

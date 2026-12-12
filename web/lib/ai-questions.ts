@@ -72,7 +72,7 @@ const REVIEW_SCHEMA = {
   additionalProperties: false,
 };
 
-function subjectInfo(subjectId: string) {
+export function subjectInfo(subjectId: string) {
   const s = SUBJECTS.find((x) => x.id === subjectId);
   if (!s) throw new Error("Bilinmeyen ders");
   const n = choiceCount(subjectId);
