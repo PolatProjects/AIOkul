@@ -34,7 +34,7 @@ NEXT_PUBLIC_SITE_URL=http://localhost:3001
 Nereden bulunur:
 
 - **Publishable key:** Dashboard > **Project Settings** > **API Keys** > "Publishable key" (`sb_publishable_` ile başlar). *Secret key'i kullanmayın.*
-- **DATABASE_URL:** Dashboard üstündeki **Connect** düğmesi > **Transaction pooler** (port 6543) adresini kopyalayın, `[YOUR-PASSWORD]` yerine proje açarken belirlediğiniz veritabanı şifresini yazın. Şifreyi unuttuysanız: **Project Settings** > **Database** > **Reset database password**.
+- **DATABASE_URL:** Dashboard üstündeki **Connect** düğmesi > **Transaction pooler** seçin, **Use IPv4 connection** düğmesini açın ve `pooler.supabase.com:6543` içeren adresi kopyalayın, `[YOUR-PASSWORD]` yerine proje açarken belirlediğiniz veritabanı şifresini yazın. Şifreyi unuttuysanız: **Project Settings** > **Database** > **Reset database password**.
 
 Bu satırlar varken uygulama gerçek giriş ile açılır. Silerseniz (veya başına `#` koyarsanız) örnek kişili test sürümüne döner.
 
