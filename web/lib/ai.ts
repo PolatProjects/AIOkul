@@ -8,13 +8,38 @@ import { asUser } from "./db";
 import { decrypt } from "./secret";
 
 export const MODEL = "claude-opus-5-5";
+export const SONNET = "claude-sonnet-5-5";
+export const HAIKU = "claude-haiku-5-5";
 
 // Model bir isteği güvenlik nedeniyle reddederse, API isteği sunucu tarafında
-// Anthropic'in önerdiği yedek modelle yeniden dener.
+// Anthropic'in önerdiği yedek modelle yeniden dener. (Haiku 5.5'te yedek model yok.)
 export const FALLBACK: { betas: Anthropic.Beta.AnthropicBeta[]; fallbacks: "default" } = {
   betas: ["server-side-fallback-2026-07-01"],
   fallbacks: "default",
 };
+
+/**
+ * Her iş için model. Öğrencinin doğrudan öğrendiği yerler ve kalite kapıları (ders planı, soru üretimi ve
+ * denetimi, fotoğraf analizi, AI öğretmen sohbeti, kameraya sorulan soru) en güçlü modelde kalır.
+ * Metin kopyalama, sınıflandırma ve özet gibi işler daha ucuz modele gider.
+ * Her biri web/.env.local'da AIOKUL_MODEL_<İŞ> ile değiştirilebilir (örn. AIOKUL_MODEL_KAMERA_OTO=claude-opus-5-5).
+ */
+export type AiTask =
+  | "sohbet" | "foto" | "soru_uret" | "soru_denetim" | "ders_plani" | "ders_denetim" | "kamera_soru"
+  | "kamera_oto" | "ders_degerlendirme" | "kopya_belge" | "kopya_soru" | "moderasyon";
+const TASK_MODEL: Record<AiTask, string> = {
+  sohbet: MODEL, foto: MODEL, soru_uret: MODEL, soru_denetim: MODEL, ders_plani: MODEL, ders_denetim: MODEL, kamera_soru: MODEL,
+  kamera_oto: SONNET, ders_degerlendirme: SONNET, kopya_belge: SONNET,
+  kopya_soru: HAIKU, moderasyon: HAIKU,
+};
+export function modelFor(task: AiTask): string {
+  return process.env[`AIOKUL_MODEL_${task.toUpperCase()}`]?.trim() || TASK_MODEL[task];
+}
+/** İstek gövdesine eklenecek model ve (destekleniyorsa) yedek model ayarı. */
+export function pick(task: AiTask): { model: string; betas?: Anthropic.Beta.AnthropicBeta[]; fallbacks?: "default" } {
+  const model = modelFor(task);
+  return model.startsWith("claude-haiku") ? { model } : { ...FALLBACK, model };
+}
 
 export const hasPlatformKey = () => Boolean(process.env.ANTHROPIC_API_KEY?.trim());
 
@@ -37,20 +62,30 @@ export const KEY_SOURCE_LABEL: Record<AiCtx["source"], string> = {
   kendi: "Kendi anahtarın", platform: "Platform anahtarı (geliştirme)",
 };
 
-/** Opus 5.5 liste fiyatı, dolar / milyon token. Yedek modele düşülürse yaklaşık kalır. */
-const PRICE = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 };
+/** Liste fiyatları, dolar / milyon token (platform.claude.com/docs/en/about-claude/pricing, 13 Aralık 2026). */
+type Price = { input: number; output: number; cacheRead: number; cacheWrite: number };
+const PRICES: [string, Price][] = [
+  ["claude-opus-5-5", { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 }],
+  ["claude-sonnet-5-5", { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 }],
+  ["claude-haiku-5-5", { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 }],
+  ["claude-fable-5-2", { input: 8, output: 40, cacheRead: 0.2, cacheWrite: 10 }],
+];
+const HAIKU_LONG: Price = { input: 0.5, output: 2.5, cacheRead: 0.05, cacheWrite: 0.625 };
 
-export function costUsd(u: { input_tokens?: number | null; output_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }) {
+export function costUsd(model: string, u: { input_tokens?: number | null; output_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }) {
+  const inTok = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
+  let p = PRICES.find(([k]) => model.startsWith(k))?.[1] ?? PRICES[0][1]; // bilinmeyen model: Opus fiyatı (üst sınır)
+  if (model.startsWith("claude-haiku-5-5") && inTok > 100000) p = HAIKU_LONG;
   return (
-    ((u.input_tokens ?? 0) * PRICE.input +
-      (u.output_tokens ?? 0) * PRICE.output +
-      (u.cache_read_input_tokens ?? 0) * PRICE.cacheRead +
-      (u.cache_creation_input_tokens ?? 0) * PRICE.cacheWrite) /
+    ((u.input_tokens ?? 0) * p.input +
+      (u.output_tokens ?? 0) * p.output +
+      (u.cache_read_input_tokens ?? 0) * p.cacheRead +
+      (u.cache_creation_input_tokens ?? 0) * p.cacheWrite) /
     1e6
   );
 }
 
-type Usage = Parameters<typeof costUsd>[0];
+type Usage = Parameters<typeof costUsd>[1];
 
 /** Her AI çağrısından sonra harcamayı kaydeder (kişi ve anahtar bazında). */
 export async function recordUsage(uid: string, ctx: AiCtx, feature: "sohbet" | "foto" | "mini_test" | "soru_uret" | "kamera" | "ders" | "kopya" | "moderasyon", model: string, u: Usage) {
@@ -60,7 +95,7 @@ export async function recordUsage(uid: string, ctx: AiCtx, feature: "sohbet" | "
         `insert into public.ai_usage (user_id, key_id, key_source, feature, model, input_tokens, output_tokens, cache_read, cache_write, cost_usd)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
         [uid, ctx.keyId, ctx.source, feature, model, u.input_tokens ?? 0, u.output_tokens ?? 0,
-         u.cache_read_input_tokens ?? 0, u.cache_creation_input_tokens ?? 0, costUsd(u)],
+         u.cache_read_input_tokens ?? 0, u.cache_creation_input_tokens ?? 0, costUsd(model, u)],
       ),
     );
   } catch (e) {

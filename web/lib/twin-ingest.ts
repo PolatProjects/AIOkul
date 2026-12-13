@@ -1,7 +1,7 @@
 // Öğretmenin yüklediği belgeden metin çıkarma ve belgedeki soruları ayıklama.
 // Dosyanın kendisi saklanmaz. Metni olan PDF/Word/metin dosyaları yerelde okunur; taranmış PDF ve fotoğraflar
 // (el yazısı notlar dahil) öğretmenin AI anahtarıyla yazıya dökülür.
-import { FALLBACK, MODEL, recordUsage, type AiCtx } from "./ai";
+import { pick, recordUsage, type AiCtx } from "./ai";
 
 export const MAX_FILE = 15 * 1024 * 1024;
 export const MAX_TEXT = 200000;
@@ -43,8 +43,7 @@ export async function aiTranscribe(uid: string, ctx: AiCtx, kind: "pdf" | "resim
       ? ({ type: "document", source: { type: "base64", media_type: "application/pdf", data } } as const)
       : ({ type: "image", source: { type: "base64", media_type: type as Img, data } } as const);
   const s = ctx.client.beta.messages.stream({
-    ...FALLBACK,
-    model: MODEL,
+    ...pick("kopya_belge"),
     max_tokens: 32000,
     output_config: { effort: "low" },
     system: TRANSCRIBE,
@@ -82,8 +81,7 @@ export type ExtractedQ = { stem: string; choices: string[]; answer: number | nul
 /** Belgedeki soruları ayıklar. Cevap ve çözüm yalnızca belgede yazıyorsa alınır; AI kendisi çözmez. */
 export async function aiExtractQuestions(uid: string, ctx: AiCtx, text: string): Promise<ExtractedQ[]> {
   const s = ctx.client.beta.messages.stream({
-    ...FALLBACK,
-    model: MODEL,
+    ...pick("kopya_soru"),
     max_tokens: 32000,
     thinking: { type: "adaptive" },
     output_config: { effort: "medium", format: { type: "json_schema", schema: Q_SCHEMA } },

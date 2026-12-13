@@ -1,6 +1,6 @@
 // Dünya kampüsü mesaj denetimi: önce kurallar (kişisel bilgi, bağlantı, reklam, flört), sonra platform anahtarı varsa AI.
 // Reddedilen mesaj kaydedilmez; öğrenciye nedeni söylenir. AI emin değilse mesaj "incelemede" kalır (moderatör açar).
-import { FALLBACK, MODEL, clientFor, hasPlatformKey, recordUsage } from "./ai";
+import { pick, clientFor, hasPlatformKey, recordUsage } from "./ai";
 
 export type ModResult = { status: "yayinda" | "incelemede" | "red"; reason: string };
 
@@ -42,8 +42,7 @@ export async function moderate(uid: string, text: string, room: { title: string;
   try {
     const client = clientFor();
     const msg = await client.beta.messages.create({
-      ...FALLBACK,
-      model: MODEL,
+      ...pick("moderasyon"),
       max_tokens: 1000,
       output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
       system: PROMPT,

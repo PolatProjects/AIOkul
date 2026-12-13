@@ -5,7 +5,7 @@ import { currentUserId } from "@/lib/session";
 import { SUBJECTS, subjectsFor } from "@/lib/curriculum";
 import { loadSettings } from "@/lib/student";
 import {
-  analysisPrompt, analysisSchema, ERROR_TYPES, FALLBACK, GATE_TEXT, MODEL,
+  analysisPrompt, analysisSchema, ERROR_TYPES, GATE_TEXT, pick,
   aiGate, friendlyError, recordUsage, type Analysis,
 } from "@/lib/ai";
 
@@ -46,8 +46,7 @@ export async function POST(req: Request) {
   let result: Analysis;
   try {
     const msg = await ctx.client.beta.messages.create({
-      ...FALLBACK,
-      model: MODEL,
+      ...pick("foto"),
       max_tokens: 8000,
       thinking: { type: "adaptive" },
       output_config: { effort: "high", format: { type: "json_schema", schema: analysisSchema(ids) } },

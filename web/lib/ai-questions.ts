@@ -1,7 +1,7 @@
 // AI ile soru üretme ve üretilen soruları ikinci, bağımsız bir AI çağrısıyla denetleme.
 // Denetimden geçmeyen soru atılır. Okul ve yayınevi testlerine girmeden önce ayrıca
 // bir öğretmen/editör onayı gerekir (veritabanı tetikleyicisi bunu zorunlu kılar).
-import { FALLBACK, MODEL, recordUsage, type AiCtx } from "./ai";
+import { pick, recordUsage, type AiCtx } from "./ai";
 import { SUBJECTS, choiceCount, testExamFor } from "./curriculum";
 
 const LETTERS = "ABCDE";
@@ -114,8 +114,7 @@ Kurallar:
 - Açıklama, doğru cevaba adım adım nasıl ulaşıldığını ve en sık yapılan hatayı kısaca anlatsın.
 - Sorular birbirini tekrar etmesin.`;
   const stream = ctx.client.beta.messages.stream({
-    ...FALLBACK,
-    model: MODEL,
+    ...pick("soru_uret"),
     max_tokens: 16000,
     thinking: { type: "adaptive" },
     output_config: { effort: "medium", format: { type: "json_schema", schema: GEN_SCHEMA } },
@@ -146,8 +145,7 @@ Hepsi uygunsa verdict = "gecti", herhangi biri değilse "kaldi". Şüphedeysen "
     .map((q, i) => `#${i}\n${q.stem}\n${q.choices.map((c, j) => `${LETTERS[j]}) ${c}`).join("\n")}`)
     .join("\n\n");
   const stream = ctx.client.beta.messages.stream({
-    ...FALLBACK,
-    model: MODEL,
+    ...pick("soru_denetim"),
     max_tokens: 16000,
     thinking: { type: "adaptive" },
     output_config: { effort: "high", format: { type: "json_schema", schema: REVIEW_SCHEMA } },

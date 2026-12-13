@@ -2,7 +2,7 @@
 // Sohbetin kendisi saklanmaz; yalnızca durum ve not yazılır.
 import { asService, asUser } from "@/lib/db";
 import { currentUserId } from "@/lib/session";
-import { FALLBACK, GATE_TEXT, MODEL, aiGate, friendlyError, recordUsage } from "@/lib/ai";
+import { GATE_TEXT, pick, aiGate, friendlyError, recordUsage } from "@/lib/ai";
 import { loadSettings } from "@/lib/student";
 import { LESSON_EVAL_PROMPT, LESSON_EVAL_SCHEMA, findLesson } from "@/lib/lesson";
 
@@ -32,8 +32,7 @@ export async function POST(req: Request) {
   let ev: Eval;
   try {
     const msg = await ctx.client.beta.messages.create({
-      ...FALLBACK,
-      model: MODEL,
+      ...pick("ders_degerlendirme"),
       max_tokens: 4000,
       thinking: { type: "adaptive" },
       output_config: { effort: "low", format: { type: "json_schema", schema: LESSON_EVAL_SCHEMA as unknown as Record<string, unknown> } },

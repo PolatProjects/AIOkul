@@ -2,12 +2,12 @@
 // Sohbet veritabanına yazılmaz; geçmiş tarayıcıda tutulur ve her istekte gönderilir.
 import { asUser } from "@/lib/db";
 import { currentUserId } from "@/lib/session";
-import { BASE_PROMPT, FALLBACK, GATE_TEXT, MODEL, aiGate, friendlyError, recordUsage, studentContext, teacherPrompt, type TeacherKey } from "@/lib/ai";
+import { BASE_PROMPT, GATE_TEXT, pick, aiGate, friendlyError, recordUsage, studentContext, teacherPrompt, type TeacherKey } from "@/lib/ai";
 import { areasFor } from "@/lib/curriculum";
 import { loadSettings } from "@/lib/student";
 import { findLesson, lessonPrompt, loadLesson } from "@/lib/lesson";
 import { loadTwin, twinChatPrompt, type Twin } from "@/lib/twin";
-import { knowledgePrompt, loadKnowledge } from "@/lib/twin-knowledge";
+import { knowledgeMaterial, knowledgeRules, loadKnowledge } from "@/lib/twin-knowledge";
 import { subjectName, subjectsFor } from "@/lib/curriculum";
 
 export const dynamic = "force-dynamic";
@@ -55,11 +55,22 @@ export async function POST(req: Request) {
   }
 
   // Kopya: öğretmenin bilgi bankasından bu soruyla ilgili bölümler (öğretmenin çizgisi).
+  // Kurallar sistem talimatında (önbelleğe girer), soruya göre seçilen materyal son mesajın başında.
   let knowledge = "";
+  let material = "";
   if (twin) {
+    const k = await loadKnowledge(twin.teacher_id);
+    const kopts = { subject: body?.lesson?.subject, topic: body?.lesson?.topic };
     const lastUser = messages.filter((m) => m.role === "user").slice(-2).map((m) => m.content).join("\n");
-    knowledge = knowledgePrompt(await loadKnowledge(twin.teacher_id), twin.strict, lastUser, { subject: body?.lesson?.subject, topic: body?.lesson?.topic });
+    knowledge = knowledgeRules(k, twin.strict, kopts);
+    material = knowledgeMaterial(k, lastUser, kopts);
   }
+  const last = messages.length - 1;
+  const apiMessages = messages.map((m, i) =>
+    i === last && material
+      ? { role: m.role, content: [{ type: "text" as const, text: `<ogretmen_materyali>\n${material}\n</ogretmen_materyali>` }, { type: "text" as const, text: m.content }] }
+      : m,
+  );
 
   const enc = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
@@ -68,11 +79,12 @@ export async function POST(req: Request) {
       const sep = () => (sent ? "\n\n" : "");
       try {
         const s = ctx.client.beta.messages.stream({
-          ...FALLBACK,
-          model: MODEL,
+          ...pick("sohbet"),
           max_tokens: 8000,
           thinking: { type: "adaptive" },
           output_config: { effort: "medium" },
+          // Otomatik önbellek: konuşma uzadıkça önceki mesajlar ucuz "önbellekten okuma" fiyatına iner.
+          cache_control: { type: "ephemeral" },
           system: [
             { type: "text", text: BASE_PROMPT },
             twin
@@ -82,7 +94,7 @@ export async function POST(req: Request) {
             ...(knowledge ? [{ type: "text" as const, text: knowledge }] : []),
             ...(lessonText ? [{ type: "text" as const, text: lessonText }] : []),
           ],
-          messages,
+          messages: apiMessages,
         });
         for await (const ev of s) {
           if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") {

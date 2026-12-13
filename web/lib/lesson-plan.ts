@@ -1,7 +1,7 @@
 // Sesli anlatım + dijital tahta için ders planı: üretim, bağımsız AI denetimi ve saklama.
 // Plan konu başına bir kez üretilir; aynı plan tüm öğrencilere oynatılır (maliyet ve tutarlılık).
 import { asService, type Tx } from "./db";
-import { FALLBACK, MODEL, pedagogy, recordUsage, type AiCtx } from "./ai";
+import { pick, pedagogy, recordUsage, type AiCtx } from "./ai";
 import { subjectInfo } from "./ai-questions";
 import { SUBJECTS } from "./curriculum";
 
@@ -124,8 +124,7 @@ ${persona}` : ""}`;
 
 async function generate(uid: string, ctx: AiCtx, subjectId: string, topic: string, fix?: string, persona?: string): Promise<PlanContent> {
   const stream = ctx.client.beta.messages.stream({
-    ...FALLBACK,
-    model: MODEL,
+    ...pick("ders_plani"),
     max_tokens: 32000,
     thinking: { type: "adaptive" },
     output_config: { effort: "high", format: { type: "json_schema", schema: PLAN_SCHEMA } },
@@ -147,8 +146,7 @@ async function review(uid: string, ctx: AiCtx, subjectId: string, topic: string,
     )
     .join("\n\n");
   const stream = ctx.client.beta.messages.stream({
-    ...FALLBACK,
-    model: MODEL,
+    ...pick("ders_denetim"),
     max_tokens: 16000,
     thinking: { type: "adaptive" },
     output_config: { effort: "high", format: { type: "json_schema", schema: REVIEW_SCHEMA } },

@@ -4,7 +4,7 @@ import { asUser } from "@/lib/db";
 import { currentUserId } from "@/lib/session";
 import { SUBJECTS, subjectsFor } from "@/lib/curriculum";
 import { loadSettings } from "@/lib/student";
-import { FALLBACK, GATE_TEXT, MODEL, aiGate, friendlyError, recordUsage } from "@/lib/ai";
+import { GATE_TEXT, pick, aiGate, friendlyError, recordUsage } from "@/lib/ai";
 import { CAM_MODES, camPrompt, camSchema, type CamLook, type CamMode } from "@/lib/ai-camera";
 
 export const dynamic = "force-dynamic";
@@ -44,8 +44,7 @@ export async function POST(req: Request) {
 
   try {
     const msg = await ctx.client.beta.messages.create({
-      ...FALLBACK,
-      model: MODEL,
+      ...pick(mode === "otomatik" ? "kamera_oto" : "kamera_soru"),
       max_tokens: 6000,
       thinking: { type: "adaptive" },
       // Otomatik bakışlar sık olduğu için düşük çaba; öğrenci soru sorunca daha dikkatli.

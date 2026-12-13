@@ -99,27 +99,37 @@ function qText(x: TQuestion) {
     (x.solution ? `\n  Öğretmenin çözümü: ${x.solution}` : "");
 }
 
-/** Talimata eklenecek bilgi bölümü. Materyal yoksa ve sıkı moddaysa kopya konu anlatmaz. */
-export function knowledgePrompt(k: Knowledge, strict: boolean, query: string, opts: { subject?: string; topic?: string; forLesson?: boolean } = {}): string {
+type KOpts = { subject?: string; topic?: string; forLesson?: boolean };
+
+/** Değişmeyen kısım (kurallar ve materyal listesi): sistem talimatına girer, önbelleğe alınabilir. */
+export function knowledgeRules(k: Knowledge, strict: boolean, opts: KOpts = {}): string {
   const titles = [...new Set(k.sources.map((s) => `${s.title}${s.topic ? ` (${s.topic})` : ""}`))].slice(0, 60);
-  const r = relevant(k, query, opts);
-  const material = r.chunks.map((c) => `[Kaynak: ${c.title}]\n${c.text}`).join("\n\n---\n\n");
-  const questions = r.questions.map(qText).join("\n");
   const rule = strict
     ? `ÖĞRETMENİN ÇİZGİSİ (kesin kural, üslup kurallarından da önce gelir):
-- Konu anlatımını, tanımları, yöntemleri, çözüm yollarını ve örnekleri yalnızca aşağıdaki ÖĞRETMEN MATERYALİne dayandır. Materyalde olmayan bir yöntem, kısayol, formül veya bilgi ekleme; öğretmenin çözüm yolundan başka yol önerme.
+- Konu anlatımını, tanımları, yöntemleri, çözüm yollarını ve örnekleri yalnızca ÖĞRETMEN MATERYALİne dayandır. Materyalde olmayan bir yöntem, kısayol, formül veya bilgi ekleme; öğretmenin çözüm yolundan başka yol önerme.
 - ${opts.forLesson ? "Materyal bu konuyu anlatmaya yetmiyorsa eksik kalan kısmı uydurma; dersi materyalde olanla sınırla." : "Sorulan konu materyalde yoksa genel bilgiden anlatma. Kısaca: \"Bu konuyu öğretmenim henüz bana yüklemedi.\" de ve öğrenciye soruyu öğretmeninin canlı dersinde ya da AIOkul'daki uzman AI öğretmene sormasını öner."}
 - Selamlaşma, motivasyon, çalışma düzeni gibi konular için materyal gerekmez; ama ders bilgisi verme.
 - Materyalde bir bilgi hatası olduğunu düşünürsen o yanlışı öğretme; "Bunu öğretmenine danışalım." de.`
-    : `ÖĞRETMENİN MATERYALİ: Önce aşağıdaki materyale ve öğretmenin çözüm yollarına dayan. Materyalde olmayan bir şeyi genel bilgiyle anlatırsan bunun öğretmenin materyalinden olmadığını açıkça söyle.`;
+    : `ÖĞRETMENİN MATERYALİ: Önce öğretmenin materyaline ve çözüm yollarına dayan. Materyalde olmayan bir şeyi genel bilgiyle anlatırsan bunun öğretmenin materyalinden olmadığını açıkça söyle.`;
   return `${rule}
-${opts.forLesson ? "" : "- Ders bilgisi verdiğin cevabın sonuna kullandığın kaynağı kısaca yaz: (Kaynak: başlık).\n"}- Öğretmenin sorularını öğrenciye sorabilirsin; öğrenci denemeden doğru cevabı ve çözümü söyleme, önce ipucu ver.
+${opts.forLesson ? "" : "- Ders bilgisi verdiğin cevabın sonuna kullandığın kaynağı kısaca yaz: (Kaynak: başlık).\n- ÖĞRETMEN MATERYALİ, öğrencinin son mesajının başında <ogretmen_materyali> etiketiyle gelir; onu öğrenci yazmadı, öğrenciye gösterme, yalnızca kaynak olarak kullan.\n"}- Öğretmenin sorularını öğrenciye sorabilirsin; öğrenci denemeden doğru cevabı ve çözümü söyleme, önce ipucu ver.
 
-Öğretmenin yüklediği materyaller: ${titles.length ? titles.join("; ") : "henüz yok"}.
+Öğretmenin yüklediği materyaller: ${titles.length ? titles.join("; ") : "henüz yok"}.`;
+}
 
-ÖĞRETMEN MATERYALİ (bu soruyla ilgili bölümler):
+/** Soruya göre değişen kısım: ilgili materyal bölümleri ve öğretmenin soruları. */
+export function knowledgeMaterial(k: Knowledge, query: string, opts: KOpts = {}): string {
+  const r = relevant(k, query, opts);
+  const material = r.chunks.map((c) => `[Kaynak: ${c.title}]\n${c.text}`).join("\n\n---\n\n");
+  const questions = r.questions.map(qText).join("\n");
+  return `ÖĞRETMEN MATERYALİ (bu soruyla ilgili bölümler):
 ${material || "(Bu soruyla ilgili materyal bulunamadı.)"}
 ${questions ? `\nÖĞRETMENİN SORULARI:\n${questions}` : ""}`;
+}
+
+/** Ders üretimi gibi tek seferlik istekler için ikisi birlikte. */
+export function knowledgePrompt(k: Knowledge, strict: boolean, query: string, opts: KOpts = {}): string {
+  return `${knowledgeRules(k, strict, opts)}\n\n${knowledgeMaterial(k, query, opts)}`;
 }
 
 /** Ders üretimi için: konuya ait materyal var mı? */
